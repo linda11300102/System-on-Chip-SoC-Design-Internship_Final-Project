@@ -595,7 +595,7 @@ def main():
 
         print("== v3.6：舊版特徵的模型要說出來（以前悄悄改用示範規則）、模型頁寫找不到藥材幾張")
         info = model.load_info(slot) or {}
-        expect("新訓練的模型是第 6 版特徵、有亮度擴增", info.get("feat_ver") == 6 and info.get("aug_rows", 0) > 0,
+        expect("新訓練的模型是目前的特徵版本（model.FEAT_VER）、有亮度擴增", info.get("feat_ver") == model.FEAT_VER and info.get("aug_rows", 0) > 0,
                {k: info.get(k) for k in ("feat_ver", "aug_rows", "no_herb")})
         go("#/models/" + slot, "svg")
         kv = pg.inner_text("#main .kv")

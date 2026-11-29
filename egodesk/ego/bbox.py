@@ -13,6 +13,13 @@ C_TH_DEFAULT = 40     # chroma (max - min) threshold, same reset value as the RT
 D_TH_DEFAULT = 96     # dark threshold (max < D_TH is foreground)
 MIN_LINE = 3          # a row / column needs this many foreground pixels
 MIN_AREA = 48         # v3.6 (was 328) = MIN_PIECE cells; small rose buds are ~50-200 px; empty paper stays 0
+# v3.7: what EgoDesk writes to FG_CFG (and uses in numpy). The pictures are light-corrected first
+# (paper = 200 grey), so "darker than 160" = clearly darker than the paper. Pale rose buds
+# (chroma ~20, brightness ~145) were neither colourful (>= 40) nor dark (< 96) -> "找不到藥材".
+# Measured on the 650 photos: herbs not found 18 -> 10, empty paper still never a herb.
+FG_C_TH = 40
+FG_D_TH = 160
+FG_CFG = (FG_D_TH << 8) | FG_C_TH      # 0xA028
 
 
 def projections_sw(rgb, c_th=C_TH_DEFAULT, d_th=D_TH_DEFAULT):

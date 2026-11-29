@@ -13,7 +13,7 @@ const SRC = {photo: "觸控", btnc: "BTNC", mqtt: "MQTT", web: "網頁", video: 
 const STATE = {active: "使用中", disabled: "已停用", trash: "回收桶"};
 const MSTATE = {active: "可用", disabled: "已停用", trash: "回收桶"};
 const KIND = {photo: "訓練照片", result: "辨識結果", video: "影片", model: "模型"};
-const VERSION = "3.6.3";
+const VERSION = "3.7";
 const T = () => window.EGO_T || null;          // MQTT transport (PC dashboard) or null (board web page)
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
 const S = {colRun: 0, play: 0, seq: 0, rev: 0, srev: 0, counts: {}, active: null, classes: [], sel: {kind: null, keys: new Set()}, busy: false};

@@ -40,6 +40,9 @@ for im in (1, 2):
 ok, det = proj_ok(v3c, 1, 0x14, 0x32)
 check("blob      projections with FG_CFG C_TH=20 D_TH=50", ok, str(det))
 check("blob      FG_CFG read back 0x3214", v3c[(1, 0x018)] == 0x3214)
+ok, det = proj_ok(v3c, 0, 40, 160)
+check("random1   projections with FG_CFG C_TH=40 D_TH=160 (EgoDesk v3.7)", ok, str(det))
+check("random1   FG_CFG read back 0xA028", v3c[(0, 0x018)] == 0xA028)
 bad = [a for a in FEAT + list(range(0x600, 0xA00, 4)) if v3r[(2, a)] != v3s[(2, a)]]
 check("restart in the middle of an image", not bad, f"{len(bad)} differ")
 # bounding box from the projections, as the driver will do it

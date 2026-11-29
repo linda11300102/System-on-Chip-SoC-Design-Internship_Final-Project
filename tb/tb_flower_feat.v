@@ -139,6 +139,9 @@ module tb_flower_feat;
         fd = $fopen("v3c.txt", "w");
         m3.write(12'h018, 32'h0000_3214);
         m3.write(12'h000, 3); stream_img(1, 10); wait_irq3; dump3(fd, 1); m3.write(12'h00C, 0);
+        // EgoDesk v3.7 setting (C_TH 40, D_TH 160: D_TH above 127 checks the unsigned compare) on random1
+        m3.write(12'h018, 32'h0000_A028);
+        m3.write(12'h000, 3); stream_img(0, 10); wait_irq3; dump3(fd, 0); m3.write(12'h00C, 0);
         $fclose(fd);
 
         // -------- START in the middle of an image restarts cleanly

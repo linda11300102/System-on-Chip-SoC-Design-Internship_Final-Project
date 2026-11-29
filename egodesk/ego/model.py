@@ -30,6 +30,10 @@ FEAT_VER 6 (v3.6, measured on the 650 real training photos, tests/TEST_REPORT.md
   * bbox.MIN_AREA 328 -> 48: small rose buds were "no herb" in 64-84 % of their photos; a
     "herb" made only of crumbs (no piece >= MIN_PIECE) is no herb either.
   * a "piece" running across the whole view (lamp stripes, the desk edge) is not a herb.
+FEAT_VER 7 (v3.7): finding the herb also counts "clearly darker than the paper" (D_TH 96 -> 160 on
+  the light-corrected picture, written to the PL's FG_CFG register; the PL IP is unchanged).
+  Pale rose buds were not found at all. The 236 PL features are the same; the box / crop changes,
+  so models must be retrained.
 """
 import json
 import os
@@ -41,7 +45,7 @@ from PIL import Image
 
 from . import system
 
-FEAT_VER = 6
+FEAT_VER = 7
 N_FEAT = 238
 MAX_PARTS = 8                               # pieces recognised per photo
 CROP_MARGIN = 0.15                          # paper kept around the herb, each side
@@ -72,7 +76,12 @@ def hw():
 
 
 def hw_ready():
-    return USE_HW and hw().available
+    """the PL is used only when it finds the herb with the same rule as the numpy model (v3.7: FG_CFG
+    written and read back); otherwise everything runs on the ARM, never a mix of the two rules"""
+    if not (USE_HW and hw().available):
+        return False
+    from . import bbox as _bbox
+    return hw().ensure_fg(_bbox.FG_CFG)
 
 
 CENTER = 0.85     # the recognizer only looks at this centre square (side = CENTER x the short side);
@@ -137,9 +146,9 @@ def analyze(img):
     if out is None:
         out = {"counts": _feat.counts(a), "rows": None, "hw": False, "total_us": None}
     if out.get("rows") is None:                       # v2 driver or no PL: same rule in numpy
-        out["rows"], out["cols"], out["fg_count"] = _bbox.projections_sw(a)
+        out["rows"], out["cols"], out["fg_count"] = _bbox.projections_sw(a, _bbox.FG_C_TH, _bbox.FG_D_TH)
     out["bbox"] = _bbox.find_bbox(out["rows"], out["cols"], out["fg_count"])
-    out["shape"] = _bbox.shape_info(a) if out["bbox"] is not None else \
+    out["shape"] = _bbox.shape_info(a, _bbox.FG_C_TH, _bbox.FG_D_TH) if out["bbox"] is not None else \
         {"pieces": 0, "elong": 1.0, "fill": 0.0, "boxes": [], "parts": [], "lab": None}
     sh = out["shape"]
     if out["bbox"] is not None and not sh["parts"]:

@@ -329,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
         if a == "config":
             m = (self.app.ui.cfg.get("mqtt") if self.app.ui else None) or {}
             return self._json({"mqtt_ws": "ws://%s:9001" % m["host"] if m.get("host") else None,
-                               "mqtt_user": m.get("user"), "version": "3.6.3",
+                               "mqtt_user": m.get("user"), "version": "3.7",
                                "classes": list(system.CLASS_DIRS)})
         if a == "state":                                    # shared by every page (header, counts)
             return self._json(self._state())

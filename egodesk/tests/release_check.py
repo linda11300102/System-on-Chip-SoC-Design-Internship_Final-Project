@@ -105,7 +105,7 @@ def main(ds_zip, md_zip):
     expect("模型列表有 1 個模型", len(ms) == 1, ms)
     slot = ms[0]["slot"] if ms else ""
     info = model.load_info(slot) or {}
-    expect("模型是第 6 版特徵、238 個特徵、7 類", info.get("feat_ver") == model.FEAT_VER == 6 and info.get("features") == 238
+    expect("模型是目前的特徵版本、238 個特徵、7 類", info.get("feat_ver") == model.FEAT_VER and info.get("features") == 238
            and len(info.get("classes", [])) == 7, (info.get("feat_ver"), info.get("features"), info.get("classes")))
 
     print("== 3. 辨識改用這一代，然後辨識每一張")

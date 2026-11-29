@@ -145,7 +145,7 @@ def test_training_skips_herb_photos_without_a_herb_and_learns_brighter_and_darke
         info = model.load_info(job.slot)
         print("no_herb", info["no_herb"], "aug", info["aug_rows"], "val", info["history"][-1])
         assert info["no_herb"] == 3, info["no_herb"]
-        assert info["feat_ver"] == 6 and info["aug_rows"] > 0, info
+        assert info["feat_ver"] == model.FEAT_VER >= 6 and info["aug_rows"] > 0, info
         X, Xf, keep, Xa, keep_a = model.build_features(model.dataset_files(), with_aug=True)
         assert len(Xa) >= 2 * 20, len(Xa)                     # 2 brightness versions of each photo
         ok = model.herb_rows(X, keep)

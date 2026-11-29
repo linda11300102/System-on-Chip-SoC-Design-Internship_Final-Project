@@ -17,7 +17,9 @@
 | 面積 | LUT 35,559（66.8%）、FF 11,165（10.5%）、BRAM 3、DSP 0 |
 | 功耗（Vivado 估算） | 晶片 1.779 W，其中 PL 約 0.1 W（flower_feat 0.087 W），細節見 [docs/PPA.md](docs/PPA.md) |
 | 時序 | 50 MHz，WNS +3.640 ns |
-| 辨識（650 張真實照片，前 80% 訓練、後 20% 測試） | 原本光線與 5 種光線變化：**100%**（細節與限制見 [docs/辨識準確度.md](docs/辨識準確度.md)） |
+| 辨識（650 張真實照片，前 80% 訓練、後 20% 測試） | 原本光線與 5 種光線變化：**98.5～100%**（細節與限制見 [docs/辨識準確度.md](docs/辨識準確度.md)） |
+
+這個專題結合了三門課：中醫保健課程（中藥藥性）、非破壞檢測與實習（AI＋Python 影像辨識）、感測元件原理與應用（感測器與 Node-RED、MQTT），說明見 [docs/課程背景.md](docs/課程背景.md)。
 
 ---
 
@@ -68,11 +70,11 @@
 ### 第 3 步：訓練照片與模型（可選）
 兩個 zip 都在板子的 `/home/ego/herb/training/` 裡解壓縮：
 - **`herb_dataset_650.zip`**（7 類共 650 張，解開是 `dataset/<類別>/`）：解壓縮後到網頁「模型 → 訓練新模型」。
-- **`model_v3.6.zip`**（解開是 `models/model_….npz/.json`）：用這 650 張訓練好的第 6 版特徵模型。解壓縮後到網頁「模型」點它，按「辨識改用這一代」，就能直接辨識。這個模型是在電腦上用和 PL 逐位元相同的 numpy 版特徵訓練的，所以模型詳細頁的「特徵」會寫 ARM（辨識時仍用 FPGA）。
+- **`model_v3.7.zip`**（解開是 `models/model_….npz/.json`）：用這 650 張訓練好的第 7 版特徵模型。解壓縮後到網頁「模型」點它，按「辨識改用這一代」，就能直接辨識。這個模型是在電腦上用和 PL 逐位元相同的 numpy 版特徵訓練的，所以模型詳細頁的「特徵」會寫 ARM（辨識時仍用 FPGA）。
 - 例如：
   ```
-  scp herb_dataset_650.zip model_v3.6.zip ego@192.168.10.2:~/
-  ssh ego@192.168.10.2 "cd ~/herb/training && unzip -o ~/herb_dataset_650.zip && unzip -o ~/model_v3.6.zip"
+  scp herb_dataset_650.zip model_v3.7.zip ego@192.168.10.2:~/
+  ssh ego@192.168.10.2 "cd ~/herb/training && unzip -o ~/herb_dataset_650.zip && unzip -o ~/model_v3.7.zip"
   ```
 
 ### 第 4 步：網路、網頁、MQTT
@@ -114,7 +116,7 @@ Linux 部分在 Linux 或 WSL 上執行（測過的環境：Ubuntu 24.04，套�
 | `driver/` | 三個 Linux 驅動（GPL-2.0）、使用者程式、`install_drivers.sh`、`demo_driver.sh` |
 | `linux/` | kernel config、U-Boot 裝置樹與 config、開機腳本、裝置樹、Ubuntu 離線安裝程式 |
 | `egodesk/` | 板子上的應用程式（Python）、網頁、筆電 dashboard、測試 |
-| `docs/` | 技術文件、PPA、辨識準確度 |
+| `docs/` | PPA、辨識準確度、課程背景 |
 
 ## 測試
 
@@ -125,7 +127,7 @@ EGO_FAKE=1 python3 tests/attack_web.py               # 網頁攻擊測試
 EGO_FAKE=1 python3 tests/attack_mqtt.py              # MQTT 攻擊測試（需要 mosquitto）
 EGO_FAKE=1 python3 tests/sim_web.py 400 1            # 隨機模擬 400 步
 EGO_FAKE=1 python3 tests/ui_check.py <截圖資料夾>      # 瀏覽器畫面測試（需要 playwright）
-EGO_FAKE=1 python3 tests/release_check.py herb_dataset_650.zip model_v3.6.zip   # 照 README 安裝 Release 的照片和模型再辨識
+EGO_FAKE=1 python3 tests/release_check.py herb_dataset_650.zip model_v3.7.zip   # 照 README 安裝 Release 的照片和模型再辨識
 ```
 
 每一版的測試結果和抓到的問題，記在 [egodesk/tests/TEST_REPORT.md](egodesk/tests/TEST_REPORT.md)。
