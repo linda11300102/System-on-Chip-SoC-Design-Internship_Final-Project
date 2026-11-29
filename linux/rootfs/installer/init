@@ -1,0 +1,166 @@
+#!/bin/busybox sh
+# =====================================================================
+#  EGO-XZ7 Ubuntu 26.04 (armhf) offline installer
+#  SD card (FAT32)  : BOOT.BIN zImage system.dtb boot.scr installer.cpio.gz
+#                     modules.tar.gz INSTALL.TXT  ubuntu/ (from get_ubuntu.py)
+#  Target           : first USB disk >= 7 GB  ->  /dev/sdX1 ext4, PARTUUID=ec0d2026-01
+# =====================================================================
+/bin/busybox --install -s
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/pts && mount -t devpts devpts /dev/pts
+
+say()  { echo "$@"; echo "$@" > /dev/tty1 2>/dev/null; }
+die()  { say ""; say "!!! INSTALL FAILED: $*"; say "!!! Fix the problem, then power-cycle the board to retry."; exec sh; }
+hr()   { say "================================================================"; }
+
+hr; say " EGO-XZ7  Ubuntu 26.04 armhf  offline installer"; hr
+
+# ---------- 1. SD card ----------
+say "[1/8] mounting SD card ..."
+for i in $(seq 1 20); do [ -b /dev/mmcblk0 ] && break; sleep 1; done
+sleep 1
+mount -t vfat -o rw /dev/mmcblk0p1 /sd 2>/dev/null || mount -t vfat -o rw /dev/mmcblk0 /sd 2>/dev/null \
+  || die "cannot mount SD card (must be FAT32)"
+BASE=$(ls /sd/ubuntu/ubuntu-base-*-armhf.tar.gz 2>/dev/null | head -n 1)
+[ -n "$BASE" ] || die "ubuntu/ubuntu-base-*-armhf.tar.gz not found on SD (run get_ubuntu.py first)"
+NDEB=$(ls /sd/ubuntu/debs/*.deb 2>/dev/null | wc -l)
+[ "$NDEB" -gt 0 ] || die "no packages in ubuntu/debs on SD (run get_ubuntu.py first)"
+say "      found $(basename $BASE) and $NDEB packages"
+# the board has no RTC: take the clock from the downloaded file so dpkg/apt see a sane date
+T=$(stat -c %Y "$BASE" 2>/dev/null); [ -n "$T" ] && date -s "@$T" >/dev/null 2>&1; say "      clock set to $(date)"
+
+# ---------- 2. USB disk ----------
+say "[2/8] waiting for the USB flash drive (up to 60 s) ..."
+DISK=""
+for a in $(cat /proc/cmdline); do case $a in ego.disk=*) DISK=${a#ego.disk=};; esac; done   # test hook
+for i in $(seq 1 60); do
+  [ -n "$DISK" ] && break
+  for b in /sys/block/sd?; do
+    [ -e "$b" ] || continue
+    sz=$(cat $b/size)                       # 512-byte sectors
+    if [ "$sz" -ge 14000000 ]; then DISK=$(basename $b); break; fi
+  done
+  [ -n "$DISK" ] && break
+  sleep 1
+done
+[ -n "$DISK" ] || die "no USB disk >= 7 GB found (is the flash drive plugged into the board's USB hub?)"
+case $DISK in mmcblk*|nvme*) PART=${DISK}p1;; *) PART=${DISK}1;; esac
+SIZE_MB=$(( $(cat /sys/block/$DISK/size) / 2048 ))
+MODEL=$(cat /sys/block/$DISK/device/model 2>/dev/null)
+say "      target: /dev/$DISK  ($MODEL, $SIZE_MB MB)"
+say ""
+say "  *** ALL DATA ON /dev/$DISK WILL BE ERASED ***"
+say "  Installing in 15 s. Power off the board now to cancel."
+for s in 15 12 9 6 3; do say "      $s s"; sleep 3; done
+
+# ---------- 3. partition + format ----------
+say "[3/8] partitioning and formatting /dev/$DISK ..."
+for p in /dev/${DISK}?*; do umount $p 2>/dev/null; done
+dd if=/dev/zero of=/dev/$DISK bs=1M count=8 2>/dev/null
+printf 'o\nn\np\n1\n2048\n\nw\n' | fdisk /dev/$DISK >/dev/null 2>&1
+printf '\x26\x20\x0d\xec' | dd of=/dev/$DISK bs=1 seek=440 conv=notrunc 2>/dev/null   # disk id ec0d2026
+sync; blockdev --rereadpt /dev/$DISK; sleep 2
+[ -b /dev/$PART ] || die "partition /dev/$PART was not created"
+mke2fs -F -q -t ext4 -E nodiscard,lazy_itable_init=1,lazy_journal_init=1 -L ego-root /dev/$PART || die "mkfs.ext4 failed"
+mount -t ext4 /dev/$PART /mnt || die "cannot mount new ext4 partition"
+
+# ---------- 4. Ubuntu Base ----------
+say "[4/8] extracting $(basename $BASE) ..."
+tar -xzf "$BASE" -C /mnt || die "extracting Ubuntu Base failed"
+say "      kernel modules ..."
+[ -f /sd/modules.tar.gz ] && tar -xzf /sd/modules.tar.gz -C /mnt
+
+# ---------- 5. packages ----------
+say "[5/8] copying $NDEB packages to the USB disk ..."
+mkdir -p /mnt/var/cache/ego-debs
+cp /sd/ubuntu/debs/*.deb /mnt/var/cache/ego-debs/ || die "copying packages failed"
+cp /sd/ubuntu/seed.txt /mnt/var/cache/ego-debs/ 2>/dev/null
+
+say "[6/8] installing packages (this takes 10-30 minutes) ..."
+for d in proc sys dev dev/pts; do mount --bind /$d /mnt/$d; done
+mkdir -p /mnt/run && mount -t tmpfs tmpfs /mnt/run
+printf '#!/bin/sh\nexit 101\n' > /mnt/usr/sbin/policy-rc.d; chmod +x /mnt/usr/sbin/policy-rc.d
+cat > /mnt/tmp/ego-install.sh <<'EOS'
+#!/bin/bash
+# offline install: turn the copied .deb files into a local apt repository
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /var/cache/ego-debs || exit 1
+echo ">>> building local package index ..."
+: > Packages
+for f in *.deb; do
+  dpkg-deb -f "$f" >> Packages || exit 1
+  printf 'Filename: ./%s\nSize: %s\nSHA256: %s\n\n' "$f" "$(stat -c %s "$f")" "$(sha256sum "$f" | cut -d' ' -f1)" >> Packages
+done
+mkdir -p /etc/apt/ego-off
+mv /etc/apt/sources.list.d/* /etc/apt/ego-off/ 2>/dev/null
+[ -f /etc/apt/sources.list ] && mv /etc/apt/sources.list /etc/apt/ego-off/
+echo "deb [trusted=yes] file:/var/cache/ego-debs ./" > /etc/apt/sources.list.d/ego-local.list
+APT="apt-get -y -o Dpkg::Use-Pty=0 -o Dpkg::Options::=--force-confnew -o APT::Install-Recommends=false"
+rc=1
+apt-get -o Acquire::Languages=none update && \
+for try in 1 2 3; do
+  echo ">>> apt pass $try"
+  $APT dist-upgrade && $APT install $(tr -d "\r" < seed.txt) && { rc=0; break; }
+  dpkg --configure -a
+done
+# restore the online Ubuntu sources for later use
+rm -f /etc/apt/sources.list.d/ego-local.list
+mv /etc/apt/ego-off/* /etc/apt/sources.list.d/ 2>/dev/null
+[ -f /etc/apt/sources.list.d/sources.list ] && mv /etc/apt/sources.list.d/sources.list /etc/apt/sources.list
+rmdir /etc/apt/ego-off 2>/dev/null
+rm -rf /var/lib/apt/lists/*
+exit $rc
+EOS
+chmod +x /mnt/tmp/ego-install.sh
+chroot /mnt /tmp/ego-install.sh </dev/null 2>&1 | tee /sd/install-log.txt
+stty sane 2>/dev/null
+chroot /mnt dpkg-query -W -f='${Status}' systemd-sysv 2>/dev/null | grep -q "install ok installed" || \
+  die "package installation failed (see install-log.txt on the SD card)"
+
+# ---------- 7. configuration ----------
+say "[7/8] configuring the system ..."
+echo ego-xz7 > /mnt/etc/hostname
+printf '127.0.0.1\tlocalhost\n127.0.1.1\tego-xz7\n::1\tlocalhost ip6-localhost ip6-loopback\n' > /mnt/etc/hosts
+cat > /mnt/etc/fstab <<'EOT'
+# <device>              <mount>     <type> <options>                 <dump> <pass>
+PARTUUID=ec0d2026-01    /           ext4   defaults,noatime          0      1
+/dev/mmcblk0p1          /boot/sd    vfat   defaults,nofail,umask=022 0      2
+EOT
+mkdir -p /mnt/boot/sd
+mkdir -p /mnt/etc/systemd/network
+cat > /mnt/etc/systemd/network/20-dhcp.network <<'EOT'
+# Ethernet (J4) and USB tethering (iPhone ipheth / Android rndis / ncm)
+[Match]
+Name=eth* usb* enx*
+
+[Network]
+DHCP=yes
+EOT
+chroot /mnt /bin/bash -c '
+  systemctl enable systemd-networkd 2>/dev/null
+  systemctl enable systemd-resolved 2>/dev/null
+  systemctl enable ssh 2>/dev/null
+  systemctl mask systemd-networkd-wait-online.service 2>/dev/null   # no 2-minute wait without network
+  ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+  id ego >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo,video,dialout,plugdev,input ego
+  echo "ego:ego" | chpasswd
+  echo "root:root" | chpasswd
+  depmod -a $(ls /lib/modules | head -n 1) 2>/dev/null
+  apt-get clean
+' >> /sd/install-log.txt 2>&1
+rm -f /mnt/usr/sbin/policy-rc.d /mnt/tmp/ego-install.sh
+rm -rf /mnt/var/cache/ego-debs
+
+# ---------- 8. finish ----------
+say "[8/8] finishing ..."
+for d in run dev/pts dev sys proc; do umount /mnt/$d 2>/dev/null; done
+sync; umount /mnt
+mv /sd/INSTALL.TXT /sd/INSTALLED.TXT 2>/dev/null
+sync; umount /sd
+hr; say " Ubuntu 26.04 installed on /dev/$DISK"; say " login: ego / ego   (root / root)  -- change them with passwd"
+say " Rebooting into Ubuntu in 10 s ..."; hr
+sleep 10
+reboot -f

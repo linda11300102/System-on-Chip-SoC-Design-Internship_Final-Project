@@ -1,0 +1,6 @@
+# EGO-XZ7 v3 extra packages (get_ubuntu.py downloads them; EgoDesk install.sh installs them)
+fonts-noto-cjk
+python3-paho-mqtt
+mosquitto-clients
+python3-pytest
+net-tools

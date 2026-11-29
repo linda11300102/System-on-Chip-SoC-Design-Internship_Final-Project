@@ -1,0 +1,12 @@
+diff --git a/arch/arm/dts/Makefile b/arch/arm/dts/Makefile
+index ba0e7344..062fe658 100644
+--- a/arch/arm/dts/Makefile
++++ b/arch/arm/dts/Makefile
+@@ -242,6 +242,7 @@ dtb-$(CONFIG_ARCH_ZYNQ) += \
+ 	zynq-topic-miamiplus.dtb \
+ 	zynq-zc702.dtb \
+ 	zynq-zc706.dtb \
++	zynq-ego-xz7.dtb \
+ 	zynq-zc770-xm010.dtb \
+ 	zynq-zc770-xm011.dtb \
+ 	zynq-zc770-xm011-x16.dtb \

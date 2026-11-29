@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- no inline script; data from the board can never become script -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src ws: wss: blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
+<title>EGO-XZ7 遠端操作（MQTT）</title>
+<link rel="stylesheet" href="../web/app.css">
+<script src="../web/mqtt.min.js" defer></script>
+<script src="dashboard.js" defer></script>
+<script src="../web/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1><a href="#/">EGO-XZ7 遠端操作</a></h1>
+  <nav id="nav">
+    <a href="#/" data-sec="home">即時</a>
+    <a href="#/history" data-sec="history">辨識紀錄</a>
+    <a href="#/data" data-sec="data">資料管理・SQL</a>
+    <a href="#/folders" data-sec="folders">訓練照片</a>
+    <a href="#/models" data-sec="models">模型</a>
+    <a href="#/videos" data-sec="videos">影片</a>
+    <a href="#/trash" data-sec="trash">回收桶 <span id="trashn" class="pill"></span></a>
+    <a href="#/system" data-sec="system">系統</a>
+  </nav>
+  <span class="spacer"></span>
+  <a id="trainbadge" class="badge warn" href="#/models" hidden></a>
+  <span id="live" class="badge" title="板子一有變動，畫面自動更新">未連線</span>
+  <span id="board" class="badge">板子：未知</span>
+  <span id="conn" class="badge off">MQTT：未連線</span>
+</header>
+<div id="login" class="modal">
+  <form id="loginf" class="box">
+    <h2 style="margin-top:0">連到 MQTT（筆電上的 Mosquitto）</h2>
+    <div class="kv">
+      <b>位址</b><input id="lg-url" value="ws://localhost:9001" autocomplete="url" aria-label="MQTT 位址">
+      <b>帳號</b><input id="lg-user" value="ego" autocomplete="username" aria-label="帳號">
+      <b>密碼</b><input id="lg-pw" type="password" autocomplete="current-password" aria-label="密碼">
+    </div>
+    <p id="lg-msg" class="quiet">和板子 config.json 裡的 MQTT 帳號密碼相同。所有操作都經過 MQTT，不用連板子的 8080。</p>
+    <div class="row"><button id="lg-go">連線</button></div>
+  </form>
+</div>
+<div id="vwarn" class="card err" hidden></div>
+<div id="crumbs" class="crumbs"></div>
+<main id="main"><div class="card">請先登入 MQTT…</div></main>
+<div id="toast" class="toast" role="status"></div>
+<div id="confirm" class="modal" hidden>
+  <div class="box"><p id="confirm-msg"></p>
+    <div class="row"><button id="confirm-yes" class="danger">確定</button><button id="confirm-no" class="ghost">取消</button></div></div>
+</div>
+</body>
+</html>

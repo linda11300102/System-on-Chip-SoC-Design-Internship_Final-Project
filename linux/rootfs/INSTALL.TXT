@@ -1,0 +1,3 @@
+This file tells the board to run the Ubuntu installer.
+After a successful install it is renamed to INSTALLED.TXT.
+To reinstall: rename INSTALLED.TXT back to INSTALL.TXT.

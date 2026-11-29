@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EGO-XZ7 中藥材辨識</title>
+<link rel="stylesheet" href="app.css">
+<script src="mqtt.min.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1><a href="#/">EGO-XZ7 中藥材辨識</a></h1>
+  <nav id="nav">
+    <a href="#/" data-sec="home">即時</a>
+    <a href="#/history" data-sec="history">辨識紀錄</a>
+    <a href="#/data" data-sec="data">資料管理・SQL</a>
+    <a href="#/folders" data-sec="folders">訓練照片</a>
+    <a href="#/models" data-sec="models">模型</a>
+    <a href="#/videos" data-sec="videos">影片</a>
+    <a href="#/trash" data-sec="trash">回收桶 <span id="trashn" class="pill"></span></a>
+    <a href="#/system" data-sec="system">系統</a>
+  </nav>
+  <span class="spacer"></span>
+  <a id="trainbadge" class="badge warn" href="#/models" hidden></a>
+  <span id="live" class="badge" title="檔案或資料庫一有變動，畫面 2 秒內自動更新">同步中</span>
+  <span id="board" class="badge">板子：未知</span>
+  <span id="conn" class="badge">MQTT：未連線</span>
+</header>
+<div id="crumbs" class="crumbs"></div>
+<main id="main"><div class="card">載入中…</div></main>
+<div id="toast" class="toast" role="status"></div>
+<div id="confirm" class="modal" hidden>
+  <div class="box"><p id="confirm-msg"></p>
+    <div class="row"><button id="confirm-yes" class="danger">確定</button><button id="confirm-no" class="ghost">取消</button></div></div>
+</div>
+</body>
+</html>

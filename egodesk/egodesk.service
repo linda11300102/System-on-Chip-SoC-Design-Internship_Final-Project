@@ -1,0 +1,13 @@
+[Unit]
+Description=EgoDesk touch desktop on the 3.5" SPI LCD
+After=systemd-user-sessions.service getty@tty1.service
+Conflicts=getty@tty1.service
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/egodesk/egodesk.py
+Restart=on-failure
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

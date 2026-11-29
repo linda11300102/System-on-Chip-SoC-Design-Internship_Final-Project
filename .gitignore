@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# build output
+*.o
+*.ko
+*.mod
+*.mod.c
+.*.cmd
+*.order
+*.symvers
+riscv/*.elf
+riscv/*.bin
+riscv/*.map
+riscv/sim/
+driver/apps/fftest
+driver/apps/mboxtest
+driver/apps/ledirqtest
+tb/*.vvp
+tb/images.hex
+tb/images.txt
+tb/*.vcd
+tb/out/
+linux/kernel/linux-xlnx/
+linux/kernel/stage/
+linux/kernel/modules.tar.gz
+linux/u-boot/u-boot-xlnx/
+linux/boot/out/
+linux/rootfs/installer/installer.cpio.gz
+
+# Vivado / Vitis
+vivado/ego_xz7/
+*.jou
+*.log
+*.str
+.Xil/
+
+# never commit: board settings and passwords
+config.json
+ego_passwd*
+*.db

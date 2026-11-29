@@ -1,0 +1,17 @@
+# keep Linux line endings for everything that runs on the board or in Linux/WSL
+*.sh     text eol=lf
+*.py     text eol=lf
+*.c      text eol=lf
+*.h      text eol=lf
+*.S      text eol=lf
+*.v      text eol=lf
+*.tcl    text eol=lf
+*.xdc    text eol=lf
+*.dts    text eol=lf
+*.cmd    text eol=lf
+*.config text eol=lf
+*.service text eol=lf
+Makefile text eol=lf
+linux/rootfs/installer/init text eol=lf
+# Windows
+*.bat    text eol=crlf
