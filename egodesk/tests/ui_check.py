@@ -308,7 +308,7 @@ def main():
         pages = [("首頁", "#/", "home", "#camimg"), ("辨識紀錄", "#/history", "history", "table"),
                  ("結果（含攻擊字串）", "#/result/%d" % bad_rid, "history", ".photo svg"),
                  ("結果", "#/result/%d" % rid, "history", ".photo"),
-                 ("資料管理・SQL", "#/data", "data", "#sqlout table"), ("訓練照片", "#/folders", "folders", ".tree"),
+                 ("資料管理・SQL", "#/data", "data", "#fit .kv"), ("訓練照片", "#/folders", "folders", ".tree"),
                  ("紅參已停用", "#/folders/紅參/disabled", "folders", ".tree"),
                  ("批次", "#/folders/紅參/active/" + lab_batch, "folders", ".thumbs"),
                  ("模型", "#/models", "models", "table"), ("模型詳細", "#/models/" + slot, "models", "svg"),
@@ -502,7 +502,7 @@ def main():
         expect("上方「回收桶」數字＝資料庫", pg.inner_text("#trashn") == str(trash_n), (pg.inner_text("#trashn"), trash_n))
         go("#/history", "table")
         expect("訓練照片刪除後不會出現在辨識紀錄", victim not in pg.inner_text("#main"))
-        go("#/data", "#sqlout table")
+        go("#/data?tab=sql", "#sqlout table")
         pg.fill("#sqlbox", "SELECT name, path, label, state FROM dataset WHERE name = '%s'" % victim)
         click("[data-runsql]")
         pg.wait_for_timeout(600)
@@ -618,7 +618,7 @@ def main():
         expect("重新訓練（換回第 6 版）後提示自己消失", pg.locator("#modelwarn").count() == 0)
 
         print("== SQL 查到的照片直接處理")
-        go("#/data", "#sqlout table")
+        go("#/data?tab=sql", "#sqlout table")
         pg.fill("#sqlbox", "SELECT name, path, label, state, batch FROM dataset WHERE label = '西洋參' ORDER BY name LIMIT 3")
         click("[data-runsql]")
         wait_js(pg, "document.querySelectorAll('#sqlout [data-sel]').length === 3 && "
@@ -632,16 +632,70 @@ def main():
         expect("檔案：3 張都在 西洋參/_disabled", all(os.path.exists(os.path.join(
             system.DIRS["dataset"], system.CLASS_DIRS["西洋參"], "_disabled", n)) for n in sq),
             (sq, os.listdir(os.path.join(system.DIRS["dataset"], system.CLASS_DIRS["西洋參"], "_disabled"))))
+        go("#/data?tab=acts", "#acts table")
         expect("操作紀錄有這筆", "停用訓練照片" in pg.inner_text("#acts"), pg.inner_text("#acts")[:200])
-        go("#/data", "#tl svg")
+        go("#/data?tab=timeline", "#tl svg")
         expect("時間軸畫出停用的條紋", pg.locator('#tl rect[fill="url(#stripe)"]').count() >= 1)
         shot("data_page")
+
+        print("== 資料管理（v3.7.1）：整頁不捲、分頁、擬合度")
+        DG = """() => { const b = document.getElementById('rscroll'), r = document.getElementById('rrail'), c = document.getElementById('datacard');
+            const br = b.getBoundingClientRect(), rr = r.getBoundingClientRect(), cr = c.getBoundingClientRect();
+            return {page: document.documentElement.scrollHeight - innerHeight, sh: b.scrollHeight, ch: b.clientHeight, top: b.scrollTop,
+                    rail: [Math.round(rr.left - br.right), Math.round(rr.height - br.height)], vis: getComputedStyle(r).visibility,
+                    bottom: cr.bottom, ih: innerHeight,
+                    shown: [...document.querySelectorAll('#datacard [data-pane]')].filter(e => !e.hidden).map(e => e.dataset.pane),
+                    on: [...document.querySelectorAll('#datatabs a.on')].map(a => a.dataset.tab)}; }"""
+        for tab, sel in (("fit", "#fit .kv"), ("timeline", "#tl svg"), ("suspects", "#diagbtn"), ("sql", "#sqlout table"), ("acts", "#acts table")):
+            go("#/data?tab=" + tab, sel)
+            g = pg.evaluate(DG)
+            expect("資料管理「%s」：整頁不捲、只顯示這一頁、分頁標籤亮對" % tab, g["page"] <= 1 and g["shown"] == [tab] and g["on"] == [tab]
+                   and g["bottom"] <= g["ih"], g)
+        go("#/data", "#fit .kv")
+        expect("資料管理預設打開「擬合度」", pg.evaluate(DG)["shown"] == ["fit"])
+        mi = api("/api/models")["models"]
+        act = api("/api/state")["active_model"]
+        mslot = act or mi[0]["slot"]
+        md = api("/api/model/" + urllib.parse.quote(mslot))
+        kv = pg.inner_text("#fit .kv")
+        pc = lambda v: "%.1f%%" % (v * 100)
+        expect("擬合度：訓練、驗證準確率＝模型檔裡的數字", pc(md["train_acc"]) in kv and pc(md["val_acc"]) in kv, (kv, md["train_acc"], md["val_acc"]))
+        gap = "%.1f 個百分點" % ((md["train_acc"] - md["val_acc"]) * 100)
+        expect("擬合度：差距＝訓練－驗證", gap in kv, (gap, kv))
+        badge = pg.inner_text("#fit .fitbadge")
+        want = "欠擬合" if md["train_acc"] < 0.9 else "可能過擬合" if md["train_acc"] - md["val_acc"] > 0.05 else None
+        expect("擬合度：判斷標籤符合規則", badge in ("良好", "欠擬合", "可能過擬合", "驗證偏樂觀") and (want is None or badge == want), (badge, want))
+        expect("擬合度：學習曲線有訓練、驗證兩條線，另有損失曲線",
+               pg.locator("#fit svg").count() == 2 and pg.locator("#fit svg").nth(0).locator("path").count() == 2, pg.locator("#fit svg").count())
+        expect("模型世代表多了「訓練」「擬合」欄", "擬合" in pg.inner_text("#gens table tr >> nth=0") and "訓練" in pg.inner_text("#gens table tr >> nth=0"))
+        go("#/data?tab=sql", "#sqlout table")
+        pg.fill("#sqlbox", "SELECT name, path, label, state FROM dataset ORDER BY name")
+        click("[data-runsql]")
+        wait_js(pg, "document.querySelectorAll('#sqlout tr').length > 20", 8000)
+        g = pg.evaluate(DG)
+        expect("SQL 結果很長：在框裡捲，捲動條在框右邊，整頁不捲", g["sh"] > g["ch"] + 100 and g["vis"] == "visible"
+               and 0 <= g["rail"][0] <= 12 and abs(g["rail"][1]) <= 2 and g["page"] <= 1, g)
+        pg.mouse.move(*pg.evaluate("() => { const r = document.getElementById('rscroll').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"))
+        for _ in range(3):
+            pg.mouse.wheel(0, 300)
+            pg.wait_for_timeout(60)
+        t0 = pg.evaluate(DG)["top"]
+        one = api("/api/dataset/" + urllib.parse.quote("丹參") + "?state=active")["rows"][0]["name"]
+        post_api("/api/act", {"kind": "photo", "op": "disable", "keys": [one]})   # someone else changes data (no training)
+        pg.wait_for_timeout(2500)                                   # the redraw comes within ~2 s
+        wait_js(pg, "!window.EGO_RENDERING", 10000)
+        g = pg.evaluate(DG)
+        post_api("/api/act", {"kind": "photo", "op": "enable", "keys": [one]})
+        pg.wait_for_timeout(2500)                                   # let that redraw finish before the next part
+        wait_js(pg, "!window.EGO_RENDERING", 10000)
+        expect("SQL 頁自己更新後：還在 SQL 分頁、框沒有跳回頂端", g["shown"] == ["sql"] and t0 > 0 and abs(g["top"] - t0) <= 40, (t0, g))
+        shot("data_fit")
 
         print("== 板子上直接動檔案（不經網頁）→ 開著的頁面自己更新")
         go("#/folders/丹參/active", ".thumbs")
         n0 = pg.locator(".thumbs [data-sel]").count()
         d = os.path.join(system.DIRS["dataset"], system.CLASS_DIRS["丹參"])
-        system.move_to_trash([os.path.join(d, sorted(os.listdir(d))[0])])
+        system.move_to_trash([os.path.join(d, sorted(f for f in os.listdir(d) if f.endswith(".jpg"))[0])])   # a photo, not _disabled/
         wait_js(pg, "document.querySelectorAll('.thumbs [data-sel]').length === %d" % (n0 - 1), 6000)
         expect("觸控螢幕刪照片 → 網頁 2 秒內少一張", True)
         system.save_training(jpeg("丹參"), "丹參")
@@ -723,6 +777,7 @@ def main():
             expect("%dx%d：攝影機畫面夠大（寬 %d px）" % (vw, vh, g["camw"]), g["camw"] >= 380, g)
         pg.set_viewport_size({"width": 1280, "height": 900})
         rd = os.path.join(system.DIRS["results"], time.strftime("%Y%m%d"))      # more results than fit
+        os.makedirs(rd, exist_ok=True)                    # the test may run past midnight: a new day's folder
         for i in range(25):
             stem = time.strftime("%H%M%S") + "_home%02d" % i
             open(os.path.join(rd, stem + ".jpg"), "wb").write(jpeg("丹參"))
@@ -742,7 +797,7 @@ def main():
         expect("滾輪捲的是最近 20 筆的框", pg.evaluate("document.querySelector('.recentcard .scroll').scrollTop") > 0
                and pg.evaluate("scrollY") == 0)
         shot("home_fit")
-        go("#/history", "table")
+        go("#/models", "table")       # v3.7.2: 辨識紀錄、訓練照片 now fill the window too; 模型 still scrolls as a page
         expect("其他頁面照常可以整頁捲（不受首頁影響）", not pg.evaluate("document.getElementById('main').classList.contains('fit')"))
 
         print("== 板子時間不對（v3.5.4：板子沒有電池時鐘、也沒有網路對時）")
@@ -850,7 +905,7 @@ def main():
         wait_js(pg, "document.getElementById('trainprog').textContent.includes('訓練完成')", 5000)
         expect("訓練訊息顯示完成", "訓練完成" in pg.inner_text("#trainprog"), pg.inner_text("#trainprog"))
         expect("訓練完成的同時，上方「訓練中」也消失（頁面與標頭一致）", pg.locator("#trainbadge").is_hidden(),
-               pg.inner_text("#trainbadge"))
+               (pg.inner_text("#trainbadge"), pg.inner_text("#trainprog"), {k: v for k, v in api("/api/train").items() if k in ("busy", "i", "n", "slot", "label", "message", "kind")}))
         shot("training")
 
         print("== 下載與影片" + ("（經過 MQTT）" if MQTT else ""))
@@ -1204,6 +1259,51 @@ def main():
         cc = api("/api/collect")["counts"]
         expect("再匯入一次不會重複", (cc["紅參"], cc["黨參"]) == api_before, (api_before, cc))
 
+        print("== 辨識紀錄、訓練照片（v3.7.2）：整頁不捲，清單在自己的框裡捲；照片框裡畫出找到的藥材")
+        FG = """(card) => { const b = document.getElementById('rscroll'), r = document.getElementById('rrail'), c = document.getElementById(card);
+            const br = b.getBoundingClientRect(), rr = r.getBoundingClientRect(), cr = c.getBoundingClientRect();
+            return {page: document.documentElement.scrollHeight - innerHeight, sh: b.scrollHeight, ch: b.clientHeight,
+                    rail: [Math.round(rr.left - br.right), Math.round(rr.height - br.height)], vis: getComputedStyle(r).visibility,
+                    bottom: Math.round(cr.bottom), ih: innerHeight}; }"""
+        for name, h, sel, card in (("辨識紀錄", "#/history", "#rscroll table", "histcard"),
+                                   ("訓練照片（黨參，照片很多）", "#/folders/黨參/active", "#rscroll .thumbs", "folderpage")):
+            go(h, sel)
+            g = pg.evaluate(FG, card)
+            expect("%s：整頁不捲、卡片在視窗內" % name, g["page"] <= 1 and g["bottom"] <= g["ih"], g)
+            expect("%s：清單在自己的框裡捲，捲動條在框右邊、和框同高" % name, g["sh"] > g["ch"] and g["vis"] == "visible"
+                   and 0 <= g["rail"][0] <= 12 and abs(g["rail"][1]) <= 2, g)
+            pg.mouse.move(*pg.evaluate("() => { const r = document.getElementById('rscroll').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"))
+            pg.mouse.wheel(0, 400)
+            pg.wait_for_timeout(200)
+            expect("%s：滾輪捲的是框，整頁不動" % name, pg.evaluate("document.getElementById('rscroll').scrollTop") > 0 and pg.evaluate("scrollY") == 0)
+        shot("folders_fit")
+        expect("訓練照片：操作列（停用、移到回收桶）不用捲就看得到",
+               pg.evaluate("document.querySelector('#photocard .actbar').getBoundingClientRect().bottom") <= pg.evaluate("innerHeight"))
+        go("#/folders/紅參/active", "#rscroll .thumbs")
+        links = pg.locator("#rscroll .thumbs a[href^='/files/training/dataset/']")
+        for k in range(links.count()):                       # a photo in which the recognizer does find the herb
+            href = links.nth(k).get_attribute("href")
+            rel = "/".join(urllib.parse.unquote(x) for x in href[len("/files/"):].split("/"))
+            truth = model.find_herbs(os.path.join(system.HOME, rel))
+            if truth["found"]:
+                break
+        links.nth(k).scroll_into_view_if_needed()
+        links.nth(k).click()
+        pg.wait_for_selector("#viewer:not([hidden]) .areawrap img", timeout=8000)
+        wait_js(pg, "document.getElementById('herbinfo') && !document.getElementById('herbinfo').textContent.includes('中')", 10000)
+        hb = pg.evaluate("""() => { const im = document.querySelector('#viewer .areawrap img').getBoundingClientRect();
+            return [...document.querySelectorAll('#viewer .herbbox')].map(e => { const r = e.getBoundingClientRect();
+              return [(r.left - im.left) / im.width, (r.top - im.top) / im.height, (r.right - im.left) / im.width, (r.bottom - im.top) / im.height]; }); }""")
+        want = [[x[0] / truth["w"], x[1] / truth["h"], x[2] / truth["w"], x[3] / truth["h"]] for x in truth["boxes"]]
+        expect("照片框：綠框＝辨識程式在這張照片找到的藥材（位置誤差 < 1%）", truth["found"] and len(hb) == len(want) and
+               all(abs(a - b) < 0.01 for u, v in zip(hb, want) for a, b in zip(u, v)), (hb, want))
+        expect("照片框：寫出找到幾塊", ("找到 %d 塊藥材" % len(want)) in pg.inner_text("#herbinfo"), pg.inner_text("#herbinfo"))
+        shot("viewer_herbbox")
+        pg.click("#areachk")
+        expect("照片框：取消勾選，紅框和綠框都消失", pg.evaluate("[...document.querySelectorAll('#viewer .recogarea, #viewer .herbbox')].every(e => e.hidden)"))
+        pg.click("[data-closeview]")
+        pg.wait_for_selector("#viewer", state="hidden")
+
         print("== 回收桶（v3.6.3）：整頁不捲，照片在自己的框裡捲，捲動條在框的右邊")
         many = newest("黨參", 60)
         post_api("/api/act", {"kind": "photo", "op": "trash", "keys": many})
@@ -1273,7 +1373,7 @@ def main():
         mob = ctx.new_page()
         mob.set_viewport_size({"width": 390, "height": 844})
         mob.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))
-        for h, sel in (("#/collect", "#camimg"), ("#/", "#camimg"), ("#/folders/紅參/active", ".thumbs"), ("#/folders/其他/active", ".thumbs"), ("#/data", "#sqlout"),
+        for h, sel in (("#/collect", "#camimg"), ("#/", "#camimg"), ("#/folders/紅參/active", ".thumbs"), ("#/folders/其他/active", ".thumbs"), ("#/data?tab=sql", "#sqlout"),
                        ("#/trash", ".tabs"), ("#/models", "table")):
             mob.goto(BASE + h)
             login(mob)

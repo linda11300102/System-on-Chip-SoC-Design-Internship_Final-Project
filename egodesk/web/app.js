@@ -13,7 +13,7 @@ const SRC = {photo: "觸控", btnc: "BTNC", mqtt: "MQTT", web: "網頁", video: 
 const STATE = {active: "使用中", disabled: "已停用", trash: "回收桶"};
 const MSTATE = {active: "可用", disabled: "已停用", trash: "回收桶"};
 const KIND = {photo: "訓練照片", result: "辨識結果", video: "影片", model: "模型"};
-const VERSION = "3.7";
+const VERSION = "3.7.2";
 const T = () => window.EGO_T || null;          // MQTT transport (PC dashboard) or null (board web page)
 const BLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
 const S = {colRun: 0, play: 0, seq: 0, rev: 0, srev: 0, counts: {}, active: null, classes: [], sel: {kind: null, keys: new Set()}, busy: false};
@@ -152,13 +152,15 @@ function lineChart(points, opt) {
   const xs = points.map(p => p[0]), x0 = Math.min(...xs), x1 = Math.max(...xs);
   const y0 = opt.min ?? Math.min(...ys), y1 = opt.max ?? Math.max(...ys);
   const X = x => P + (x - x0) / ((x1 - x0) || 1) * (W - P - 8), Y = y => H - 18 - (y - y0) / ((y1 - y0) || 1) * (H - 30);
-  const d = points.filter(p => p[1] != null).map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("");
+  const path = pts => pts.filter(p => p[1] != null).map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("");
+  const d = path(points);
+  const more = (opt.more || []).map(m => `<path d="${path(m.points)}" fill="none" stroke="${m.color}" stroke-width="2"${m.dash ? ' stroke-dasharray="5 4"' : ""}/>`).join("");
   const lab = v => opt.fmt ? opt.fmt(v) : (+v).toFixed(0);
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%"><g font-size="11" fill="var(--quiet)">
     <text x="2" y="${Y(y1) + 4}">${esc(lab(y1))}</text><text x="2" y="${Y(y0) + 4}">${esc(lab(y0))}</text>
     <text x="${P}" y="${H - 2}">${esc(opt.l || "")}</text><text x="${W - 8}" y="${H - 2}" text-anchor="end">${esc(opt.r || "")}</text></g>
     <line x1="${P}" x2="${W - 8}" y1="${Y(y0)}" y2="${Y(y0)}" stroke="var(--line)"/>
-    <path d="${d}" fill="none" stroke="${opt.color || "var(--accent)"}" stroke-width="2"/></svg>`;
+    ${more}<path d="${d}" fill="none" stroke="${opt.color || "var(--accent)"}" stroke-width="2"/></svg>`;
 }
 function hb(n) { const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0; n = +n || 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + " " + u[i]; }
 
@@ -344,7 +346,7 @@ function resultTable(rows, selectable) {
   if (!rows.length) return `<div class="quiet">沒有資料</div>`;
   return `<div class="scroll"><table><tr>${selectable ? "<th></th>" : ""}<th></th><th>時間</th><th>來源</th><th>結果</th><th class="num">信心</th><th class="num">數量</th><th class="num">特徵 ms</th></tr>` +
     rows.map(r => `<tr data-go="#/result/${r.id}">${selectable ? `<td>${cb("result", String(r.id))}</td>` : ""}
-      <td><img ${isrc(file(r.jpg, 96))} style="width:64px;border-radius:4px" loading="lazy" alt=""></td>
+      <td><img ${isrc(file(r.jpg, 96))} style="width:64px;height:48px;object-fit:cover;border-radius:4px" loading="lazy" alt=""></td>
       <td class="nowrap">${esc(r.time)}</td><td>${srcName(r.source)}</td>
       <td>${!r.found ? `<span class="quiet">未偵測到</span>` : r.objects.length > 1 ? esc(r.objects.map(o => o.label).join("、")) : esc(r.label)}</td>
       <td class="num">${r.found ? pct(r.conf) : ""}</td><td class="num">${r.pieces ?? ""}</td><td class="num">${r.feat_ms ?? ""}</td></tr>`).join("") + `</table></div>`;
@@ -380,7 +382,9 @@ R.history = async (p, q) => {
   const filt = Object.keys(q).filter(k => k !== "offset").length;
   crumbs([["首頁", "#/"], ["辨識紀錄", filt ? "#/history" : ""], ...(filt ? [["篩選結果"]] : [])]);
   const f = k => esc(q[k] ?? "");
-  $("main").innerHTML = `<section class="card"><h2>辨識紀錄（不含回收桶裡的）</h2>
+  const keep = $("histcard") && S.histQ === location.hash ? boxAnchor() : null;   // v3.7.2: a redraw keeps the place
+  S.histQ = location.hash;
+  $("main").innerHTML = `<section class="card fillcard" id="histcard"><h2>辨識紀錄（不含回收桶裡的）</h2>
     <form id="hf" class="row">
       <label>從 <input type="date" name="from" value="${f("from")}"></label><label>到 <input type="date" name="to" value="${f("to")}"></label>
       <select name="label" aria-label="藥材"><option value="">全部藥材</option>${labels.map(l => `<option ${q.label === l ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
@@ -391,52 +395,116 @@ R.history = async (p, q) => {
       <label><input type="checkbox" name="multi" value="1" ${q.multi ? "checked" : ""}> 只看多物件</label>
       <button>查詢</button><a href="#/history">清除</a><span class="spacer"></span><a href="/api/results.csv?${esc(qs.toString())}">匯出 CSV</a></form>
     <div class="quiet">共 ${r.total} 筆${r.total ? `，第 ${off + 1}–${Math.min(off + r.limit, r.total)} 筆` : ""}</div>
-    ${resultTable(r.rows, true)}
+    ${scrollBox(resultTable(r.rows, true), "辨識紀錄（可捲動）")}
     <div class="row"><button class="ghost" ${off ? `data-go="#/history?${esc(new URLSearchParams({...q, offset: Math.max(0, off - r.limit)}).toString())}"` : "disabled"}>‹ 上一頁</button>
       <button class="ghost" ${off + r.limit < r.total ? `data-go="#/history?${esc(new URLSearchParams({...q, offset: off + r.limit}).toString())}"` : "disabled"}>下一頁 ›</button></div>
     ${actionBar("result", ["active"])}</section>`;
+  $("main").classList.add("fit");
+  fitCard("histcard");
+  if ($("rscroll")) { boxRestore(keep); railInit(); }
 };
+/* v3.7.2: a list that scrolls in its own box, with the page's own bar on the right (回收桶, 資料管理, 辨識紀錄, 訓練照片) */
+function scrollBox(inner, label) {
+  return `<div class="rwrap tfill"><div id="rscroll" class="rscroll" tabindex="0" aria-label="${esc(label)}">${inner}</div>` +
+         `<div id="rrail" class="rail" title="拖拉或點這條捲動"><div id="rthumb" class="rthumb"></div></div></div>`;
+}
+window.addEventListener("resize", () => { fitCard("histcard"); fitCard("folderpage"); });
 
 /* ---------------- 資料管理・SQL */
+/* v3.7.1: 資料管理 fills the window (no page scroll bar); the five parts are tabs and the open one
+   scrolls in its own box with the page's own bar (like 回收桶). 擬合度 is new. */
+const DATA_TABS = [["fit", "擬合度"], ["timeline", "時間軸"], ["suspects", "問題資料"], ["sql", "SQL 查詢"], ["acts", "操作紀錄"]];
 R.data = async (p, q) => {
-  crumbs([["首頁", "#/"], ["資料管理・SQL"]]);
-  if (!$("sqlbox")) {
-    $("main").innerHTML = `
-      <section class="card"><h2>時間軸：照片批次與模型世代<span class="more legend">
+  const tab = DATA_TABS.some(([k]) => k === q.tab) ? q.tab : q.q ? "sql" : "fit";
+  crumbs([["首頁", "#/"], ["資料管理・SQL", "#/data"], [DATA_TABS.find(([k]) => k === tab)[1]]]);
+  if (!$("datacard")) {
+    $("main").innerHTML = `<section class="card fillcard" id="datacard"><h2>資料管理<span class="more quiet" id="datahint"></span></h2>
+      <div class="tabs" id="datatabs">${DATA_TABS.map(([k, t]) => `<a href="#/data?tab=${k}" data-tab="${k}">${t}</a>`).join("")}</div>
+      <div class="rwrap tfill"><div id="rscroll" class="rscroll" tabindex="0" aria-label="資料管理（可捲動）">
+      <div class="pane" data-pane="fit"><div id="fit"></div><h3>模型世代<span class="more quiet">每一代比上一代多了哪些批次；點一列看那一代的詳細</span></h3><div id="gens"></div></div>
+      <div class="pane" data-pane="timeline" hidden><div class="legend" style="margin-bottom:6px">
         <span><i style="background:var(--good)"></i>正常</span><span><i style="background:var(--warn)"></i>少數可疑</span>
         <span><i style="background:var(--bad)"></i>多數可疑</span><span><i style="background:var(--accent)"></i>未診斷</span>
-        <span><i class="dis"></i>已停用</span><span><i style="background:var(--accent);border-radius:50%"></i>模型（數字＝第幾代）</span></span></h2>
-        <div class="scroll tlwrap"><div id="tl" class="tl"></div></div><div class="quiet">回收桶裡的照片和模型不畫在時間軸上（到「回收桶」頁看）。點色塊＝打開那一批；點圓點＝那一代模型；點灰條＝那小時的辨識紀錄。</div></section>
-      <div class="two"><section class="card"><h2>模型世代<span class="more quiet">每一代比上一代多了哪些批次</span></h2><div id="gens"></div></section>
-        <section class="card"><h2>問題資料<span class="more"><button id="diagbtn" data-diag>重新診斷</button></span></h2>
-          <div class="quiet">交叉驗證：每張「使用中」的照片交給「沒看過它」的模型判斷；判成別類、或自己類別機率低於 50% 就列為可疑。</div>
-          <div id="job" class="quiet"></div><div id="sus"></div></section></div>
-      <section class="card"><h2>SQL 查詢<span class="more quiet">唯讀。查到照片、辨識結果、影片或模型後勾選，用下方按鈕處理</span></h2>
+        <span><i class="dis"></i>已停用</span><span><i style="background:var(--accent);border-radius:50%"></i>模型（數字＝第幾代）</span></div>
+        <div class="scroll tlwrap"><div id="tl" class="tl"></div></div><div class="quiet">回收桶裡的照片和模型不畫在時間軸上（到「回收桶」頁看）。點色塊＝打開那一批；點圓點＝那一代模型；點灰條＝那小時的辨識紀錄。</div></div>
+      <div class="pane" data-pane="suspects" hidden><div class="row"><button id="diagbtn" data-diag>重新診斷</button><span id="job" class="quiet"></span></div>
+        <div class="quiet">交叉驗證：每張「使用中」的照片交給「沒看過它」的模型判斷；判成別類、或自己類別機率低於 50% 就列為可疑。</div><div id="sus"></div></div>
+      <div class="pane" data-pane="sql" hidden><div class="quiet" style="margin-bottom:6px">唯讀。查到照片、辨識結果、影片或模型後勾選，用下方按鈕處理</div>
         <div class="side"><div><div class="quiet">範例</div><div id="ex" class="tree"></div><div class="quiet" style="margin-top:10px">資料表／檢視（點一下插入）</div><div id="schema" class="tree"></div></div>
         <div><textarea id="sqlbox" spellcheck="false" aria-label="SQL"></textarea>
           <div class="row"><button data-runsql>執行（Ctrl+Enter）</button><a id="sqlcsv" href="#">匯出 CSV</a><span id="sqlinfo" class="quiet"></span></div>
-          <div id="sqlout"></div></div></div></section>
-      <section class="card"><h2>操作紀錄（誰在什麼時候改了什麼）</h2><div id="acts"></div></section>`;
+          <div id="sqlout"></div></div></div></div>
+      <div class="pane" data-pane="acts" hidden><div class="quiet" style="margin-bottom:6px">誰在什麼時候改了什麼</div><div id="acts"></div></div>
+      </div><div id="rrail" class="rail" title="拖拉或點這條捲動"><div id="rthumb" class="rthumb"></div></div></div></section>`;
     $("sqlbox").value = q.q || sessionStorage.getItem("sql") || "SELECT * FROM batches ORDER BY start DESC";
     const s = await api("/api/schema");
     S.examples = s.examples;
     $("ex").innerHTML = s.examples.map(([t], i) => `<a href="#" data-ex="${i}">${esc(t)}</a>`).join("");
     $("schema").innerHTML = s.tables.map(t => `<a href="#" data-ins="${esc(t.table)}" title="${esc(t.columns.join("\n"))}"><span>${esc(t.table)}${t.kind === "view" ? "（檢視）" : ""}</span><span class="quiet">${t.rows}</span></a>`).join("");
+    railInit();
+    S.dataTab = null;
+  } else if (q.q && $("sqlbox").value !== q.q) $("sqlbox").value = q.q;
+  $("main").classList.add("fit");
+  fitCard("datacard");
+  if (S.dataTab !== tab) {                       // another tab: show it from the top
+    S.dataTab = tab;
+    document.querySelectorAll("#datacard [data-pane]").forEach(e => { e.hidden = e.dataset.pane !== tab; });
+    document.querySelectorAll("#datatabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
+    $("rscroll").scrollTop = 0;
   }
+  const keep = boxAnchor();
   const [tl, g, sus, acts, job] = await Promise.all([api("/api/timeline"), api("/api/generations"),
     api("/api/sql?q=" + enc("SELECT name, path, label, pred_label, own_conf, batch, gen, time FROM suspects ORDER BY own_conf LIMIT 60")),
     api("/api/actions"), api("/api/rev")]);
+  const live = g.generations.find(m => m.in_use) || g.generations[g.generations.length - 1];
+  const m = live ? await api("/api/model/" + enc(live.slot)).catch(() => null) : null;
+  await dragDone();
+  $("fit").innerHTML = fitPanel(m, tl);
   $("tl").innerHTML = timeline(tl);
   $("gens").innerHTML = genTable(g);
   const rows = sus.rows.map(r => Object.fromEntries(sus.columns.map((c, i) => [c, r[i]])));
   const checked = tl.batches.some(b => b.checked);
   $("sus").innerHTML = rows.length ? photoGrid(rows.map(r => ({...r, state: "active"}))) + actionBar("photo", ["active"])
                                   : `<div class="quiet" style="margin-top:8px">${checked ? "目前沒有可疑照片。" : "還沒有診斷過，按「重新診斷」。"}</div>`;
-  $("acts").innerHTML = acts.length ? `<div class="scroll" style="max-height:260px"><table><tr><th>時間</th><th>誰</th><th>操作</th><th>對象</th><th class="num">數量</th><th>說明</th></tr>` +
-    acts.map(a => `<tr><td class="nowrap">${esc(a.time)}</td><td class="nowrap">${esc(a.who)}</td><td class="nowrap">${esc(a.op)}</td><td>${esc(a.target)}</td><td class="num">${a.n}</td><td>${esc(a.detail)}</td></tr>`).join("") + `</table></div>` : `<div class="quiet">還沒有操作</div>`;
+  $("acts").innerHTML = acts.length ? `<table><tr><th>時間</th><th>誰</th><th>操作</th><th>對象</th><th class="num">數量</th><th>說明</th></tr>` +
+    acts.map(a => `<tr><td class="nowrap">${esc(a.time)}</td><td class="nowrap">${esc(a.who)}</td><td class="nowrap">${esc(a.op)}</td><td>${esc(a.target)}</td><td class="num">${a.n}</td><td>${esc(a.detail)}</td></tr>`).join("") + `</table>` : `<div class="quiet">還沒有操作</div>`;
   showJob(job.job);
   await runSQL(true);
+  boxRestore(keep);
+  railSync();
 };
+window.addEventListener("resize", () => fitCard("datacard"));
+/* 擬合度: how well the model in use fits the photos.
+   訓練 = photos it learnt, 驗證 = every 5th photo kept out of training, 交叉驗證 = 「重新診斷」
+   (every photo judged by a model that never saw it). */
+function fitVerdict(tr, va, cv) {
+  if (tr == null || va == null) return null;
+  if (tr < 0.9) return ["欠擬合", "var(--warn)", "訓練照片自己都還認不好：照片太少、類別太像，或迭代次數不夠。"];
+  if (tr - va > 0.05) return ["可能過擬合", "var(--bad)", "訓練照片認得很好、沒看過的照片認不好（只是記住了訓練照片）：多拍不同擺法、不同光線的照片。"];
+  if (cv != null && cv < va - 0.05) return ["驗證偏樂觀", "var(--warn)", "交叉驗證比驗證低：驗證照片和訓練照片太像（同一批連拍），實際使用會比驗證低。"];
+  return ["良好", "var(--good)", cv == null ? "訓練和驗證差不多高（還沒做交叉驗證，到「問題資料」按「重新診斷」更準）。" : "訓練、驗證、交叉驗證都差不多高。"];
+}
+function fitPanel(m, tl) {
+  if (!m) return `<div class="quiet">還沒有訓練過模型（到「模型」訓練）</div>`;
+  const ck = tl.batches.reduce((a, b) => a + (b.checked || 0), 0), wr = tl.batches.reduce((a, b) => a + (b.wrong || 0), 0);
+  const cv = ck ? 1 - wr / ck : null, v = fitVerdict(m.train_acc, m.val_acc, cv), h = m.history || [];
+  const per = Object.entries(m.per_class || {});
+  return `<div class="fitgrid"><div>
+      <div class="big">第 ${m.gen} 代 ${m.in_use ? st("inuse", "辨識使用中") : ""}　${v ? `<span class="fitbadge" style="background:${v[1]}">${v[0]}</span>` : ""}</div>
+      <div class="kv"><b>訓練準確率</b><span>${pct(m.train_acc)}</span><b>驗證準確率</b><span>${pct(m.val_acc)}</span>
+        <b>差距</b><span>${m.train_acc != null && m.val_acc != null ? ((m.train_acc - m.val_acc) * 100).toFixed(1) + " 個百分點" : "－"}</span>
+        <b>交叉驗證</b><span>${cv == null ? "還沒診斷（到「問題資料」按「重新診斷」）" : `${pct(cv)}（${ck} 張中 ${wr} 張可疑）`}</span>
+        <b>損失（loss）</b><span>${h.length ? (+h[h.length - 1][1]).toFixed(4) : "－"}</span></div>
+      ${v ? `<div class="quiet" style="margin-top:6px">${v[2]}</div>` : ""}
+      <div class="quiet" style="margin-top:6px">判斷方式：訓練 < 90%＝欠擬合；訓練比驗證高 5 個百分點以上＝可能過擬合；交叉驗證比驗證低 5 個百分點以上＝驗證偏樂觀。</div>
+      <h3>每類驗證準確率<a class="more" href="#/models/${enc(m.slot)}">混淆矩陣、詳細 ›</a></h3>
+      <div class="top">${per.map(([k, x]) => `<span>${esc(k)}</span>${bar(x, x != null && x < .8 ? "var(--bad)" : null)}<span>${pct(x)}</span>`).join("")}</div></div>
+    <div><h3>學習曲線<span class="more quiet"><span style="color:var(--accent)">━ 訓練</span>　<span style="color:var(--good)">━ 驗證</span></span></h3>
+      ${lineChart(h.map(x => [x[0], x[2]]), {min: 0, max: 1, color: "var(--accent)", fmt: x => Math.round(x * 100) + "%", l: "迭代 0", r: "迭代 " + (h.length ? h[h.length - 1][0] : ""),
+                  more: [{points: h.map(x => [x[0], x[3]]), color: "var(--good)", dash: true}]})}
+      <div class="quiet">兩條線一起升到接近 100% 而且靠在一起＝擬合良好；訓練線很高、驗證線低很多＝過擬合。</div>
+      <h3>損失（loss）</h3>${lineChart(h.map(x => [x[0], x[1]]), {min: 0, h: 110, color: "var(--warn)", fmt: x => (+x).toFixed(2)})}</div></div>`;
+}
 async function runSQL(quiet) {
   const box = $("sqlbox"); if (!box) return;
   sessionStorage.setItem("sql", box.value);
@@ -467,7 +535,7 @@ function sqlTable(r) {
       const c = r.columns[j];
       if (v == null) return `<td class="quiet">NULL</td>`;
       if ((c === "path" || c === "jpg") && /^(training|results|_trash)\//.test(v) && /\.(jpe?g|png)$/i.test(v))
-        return `<td><a href="${file(v)}" target="_blank" rel="noopener"><img ${isrc(file(v, 96))} style="width:56px;border-radius:4px" loading="lazy" alt=""></a></td>`;
+        return `<td><a href="${file(v)}" target="_blank" rel="noopener"><img ${isrc(file(v, 96))} style="width:56px;height:42px;object-fit:cover;border-radius:4px" loading="lazy" alt=""></a></td>`;
       if (c === "id" && kind === "result") return `<td><a href="#/result/${enc(v)}">${esc(v)}</a></td>`;
       if (c === "batch") return `<td><a href="${batchHref(v)}">${esc(v)}</a></td>`;
       if (c === "slot") return `<td><a href="#/models/${enc(v)}">${esc(v)}</a></td>`;
@@ -489,10 +557,11 @@ function showJob(j) {
 }
 function genTable(g) {
   if (!g.generations.length) return `<div class="quiet">還沒有訓練過模型</div>`;
-  const pend = g.pending.batches ? `<tr><td>未訓練</td><td colspan="3" class="quiet">最新一代之後拍的</td><td class="num">${g.pending.batches}</td><td class="num">${g.pending.checked ? g.pending.wrong : "－"}</td><td></td></tr>` : "";
-  return `<div class="scroll"><table><tr><th>代</th><th>時間</th><th class="num">驗證</th><th class="num">比上一代</th><th class="num">新增批次</th><th class="num">新增可疑</th><th>狀態</th></tr>${pend}` +
+  const pend = g.pending.batches ? `<tr><td>未訓練</td><td colspan="5" class="quiet">最新一代之後拍的</td><td class="num">${g.pending.batches}</td><td class="num">${g.pending.checked ? g.pending.wrong : "－"}</td><td></td></tr>` : "";
+  return `<div class="scroll"><table><tr><th>代</th><th>時間</th><th class="num">訓練</th><th class="num">驗證</th><th>擬合</th><th class="num">比上一代</th><th class="num">新增批次</th><th class="num">新增可疑</th><th>狀態</th></tr>${pend}` +
     [...g.generations].reverse().map(m => `<tr data-go="#/models/${enc(m.slot)}" class="${m.state === "disabled" ? "row-disabled" : ""}">
-      <td class="nowrap"><b>第 ${m.gen} 代</b></td><td class="nowrap">${esc(m.time)}</td><td class="num">${pct(m.val_acc)}</td>
+      <td class="nowrap"><b>第 ${m.gen} 代</b></td><td class="nowrap">${esc(m.time)}</td><td class="num">${pct(m.train_acc)}</td><td class="num">${pct(m.val_acc)}</td>
+      <td class="nowrap">${(v => v ? `<span style="color:${v[1]}">${v[0]}</span>` : "－")(fitVerdict(m.train_acc, m.val_acc, null))}</td>
       <td class="num" style="color:${m.delta == null ? "" : m.delta < -0.001 ? "var(--bad)" : "var(--good)"}">${m.delta == null ? "－" : (m.delta >= 0 ? "+" : "") + (m.delta * 100).toFixed(1)}</td>
       <td class="num">${m.new.batches ?? 0}</td><td class="num" style="color:${m.new.wrong ? "var(--bad)" : ""}">${m.new.checked ? m.new.wrong : "－"}</td>
       <td>${m.in_use ? st("inuse", "辨識使用中") : st(m.state, MSTATE[m.state])}</td></tr>`).join("") + `</table></div>`;
@@ -592,6 +661,8 @@ R.folders = async ([label, state, batch]) => {
   }).join("");
   const where = `~/herb/training/dataset/${fo.folder}/${state === "disabled" ? "_disabled/" : ""}${batch ? "（批次 " + esc(bt.start) + " 起的 " + (state === "active" ? bt.active : bt.disabled) + " 張）" : ""}`;
   const rows = b ? b.photos.filter(x => x.state === state) : d.rows;
+  const keep = $("folderpage") && S.folderHash === location.hash ? boxAnchor() : null;   // v3.7.2
+  S.folderHash = location.hash;
   const head = b ? `<div class="kv"><b>批次</b><span>${esc(bt.batch)}</span><b>時間</b><span>${esc(bt.start)} ～ ${esc(String(bt.stop).slice(11))}</span>
       <b>世代</b><span>${bt.gen ? `第 ${bt.gen} 代開始使用` : "尚未訓練"}</span>
       <b>這批共</b><span>${st("active", bt.active + " 張使用中")} ${bt.disabled ? st("disabled", bt.disabled + " 張停用") : ""}</span>
@@ -599,20 +670,23 @@ R.folders = async ([label, state, batch]) => {
       ${bt.disabled && state === "active" ? `<div class="row"><a href="#/folders/${enc(label)}/disabled/${enc(bt.batch)}">看這批停用的 ${bt.disabled} 張 ›</a></div>` : ""}
       ${bt.active && state === "disabled" ? `<div class="row"><a href="#/folders/${enc(label)}/active/${enc(bt.batch)}">看這批使用中的 ${bt.active} 張 ›</a></div>` : ""}`
     : `<div class="quiet">${d.batches.length} 批（點左邊的日期打開一批）</div>`;
-  $("main").innerHTML = `<div class="side"><section class="card"><h2>資料夾</h2><div class="tree">${tree}</div>
+  $("main").innerHTML = `<div class="side fillside" id="folderpage"><section class="card treecard"><h2>資料夾</h2><div class="tree">${tree}</div>
       <div class="quiet" style="margin-top:12px">回收桶裡的照片不在這裡，請到 <a href="#/trash?kind=photo">回收桶</a>。</div></section>
-    <div class="col" id="foldermain"><section class="card"><h2>增加訓練照片</h2><div class="stack">
+    <div class="col fillcol" id="foldermain"><section class="card"><h2>增加訓練照片</h2><div class="stack">
       <a class="btn" href="#/collect">📷 遠端拍訓練照片</a>
       <button class="ghost" data-upload="${esc(label)}">⬆ 上傳筆電的照片到「${esc(label)}」</button>
       <button class="ghost" data-importsd>從 SD 卡匯入</button></div>
       <div class="quiet" style="margin-top:8px">上傳的照片會先檢查，再重新壓縮成 640 像素的 JPEG。</div></section>
-    <section class="card"><h2>${esc(label)} ／ ${st(state)}${batch ? " ／ 批次" : ""}<span class="more quiet">${rows.length} 張
+    <section class="card fillcard" id="photocard"><h2>${esc(label)} ／ ${st(state)}${batch ? " ／ 批次" : ""}<span class="more quiet">${rows.length} 張
       ${rows.length ? `<button class="ghost small" data-zip="${esc(batch ? "batch=" + enc(batch) : "label=" + enc(label) + "&state=" + state)}">⬇ 下載這些照片（zip）</button>` : ""}</span></h2>
       <div class="where">${esc(where)}</div>${head}
       ${b && b.photos.some(x => x.pred_label && x.pred_label !== x.label && x.state === state) ? `<div class="row"><button class="ghost" data-selwrong>只選可疑的</button></div>` : ""}
-      <div style="margin-top:10px">${rows.length ? photoGrid(rows) : `<div class="quiet">這裡沒有照片</div>`}</div>
+      ${rows.length ? scrollBox(photoGrid(rows), "訓練照片（可捲動）") : `<div class="quiet" style="margin-top:10px">這裡沒有照片</div>`}
       ${rows.length ? actionBar("photo", [state]) : ""}</section></div></div>`;   /* v3.5.3: both cards in the wide right column */
   S.wrong = rows.filter(x => x.pred_label && x.pred_label !== x.label).map(x => x.name);
+  $("main").classList.add("fit");
+  fitCard("folderpage");
+  if ($("rscroll")) { boxRestore(keep); railInit(); }
 };
 
 /* ---------------- 遠端拍訓練照片（和觸控螢幕的「訓練資料」一樣） */
@@ -951,13 +1025,33 @@ function viewer(u, type, href) {             // pictures / text in a box on the 
   let v = $("viewer");
   if (!v) { v = document.createElement("div"); v.id = "viewer"; v.className = "modal"; document.body.appendChild(v); }
   const cam = type.startsWith("image/") && isCamPhoto(href);      // v3.6.2: show where the recognizer looks
-  v.innerHTML = `<div class="box wide">${type.startsWith("image/") ? `<div class="areawrap"><img alt="原圖">${cam ? AREA : ""}</div>` : `<pre class="viewtext"></pre>`}<div class="row"><a class="dl" download>下載</a>${cam ? `<label class="ck"><input type="checkbox" id="areachk" checked> 顯示辨識範圍（紅框外的藥材找不到）</label>` : ""}<span class="spacer"></span><button class="ghost" data-closeview>關閉</button></div></div>`;
+  v.innerHTML = `<div class="box wide">${type.startsWith("image/") ? `<div class="areawrap"><img alt="原圖">${cam ? AREA : ""}</div>` : `<pre class="viewtext"></pre>`}<div class="row"><a class="dl" download>下載</a>${cam ? `<label class="ck"><input type="checkbox" id="areachk" checked> 顯示辨識範圍（紅框）與找到的藥材（綠框）</label><span id="herbinfo" class="quiet">找藥材中…</span>` : ""}<span class="spacer"></span><button class="ghost" data-closeview>關閉</button></div></div>`;
+  const my = v.dataset.seq = String((+v.dataset.seq || 0) + 1);
   if (type.startsWith("image/")) {
     const im = v.querySelector("img");
     if (cam) im.onload = () => { const a = v.querySelector(".recogarea"); placeArea(a, im.naturalWidth, im.naturalHeight); a.hidden = !$("areachk").checked; };
     im.src = u;
+    if (cam) herbBoxes(v, my, href);
   } else fetch(u).then(r => r.text()).then(t => { v.querySelector("pre").textContent = t; });
   v.querySelector("a.dl").href = u; v.hidden = false;
+}
+/* v3.7.2: the green boxes = where the recognizer finds herbs in this photo (same steps as recognition) */
+async function herbBoxes(v, my, href) {
+  const rel = href.slice("/files/".length).split("/").map(decodeURIComponent).join("/");
+  let b;
+  try { b = await api("/api/photobox?path=" + enc(rel)); }
+  catch (e) { if (v.dataset.seq === my && $("herbinfo")) $("herbinfo").textContent = "（讀不到藥材框：" + e.message + "）"; return; }
+  if (v.dataset.seq !== my || v.hidden) return;              // another photo was opened meanwhile
+  const wrap = v.querySelector(".areawrap"), on = $("areachk") ? $("areachk").checked : true;
+  b.boxes.forEach((x, i) => {
+    const d = document.createElement("div");
+    d.className = "herbbox"; d.hidden = !on;
+    Object.assign(d.style, {left: x[0] / b.w * 100 + "%", top: x[1] / b.h * 100 + "%", width: (x[2] - x[0]) / b.w * 100 + "%", height: (x[3] - x[1]) / b.h * 100 + "%"});
+    d.innerHTML = `<span>${b.boxes.length > 1 ? "藥材 " + (i + 1) : "藥材"}</span>`;
+    wrap.appendChild(d);
+  });
+  $("herbinfo").textContent = b.found ? `找到 ${b.boxes.length} 塊藥材` : "找不到藥材：紅框裡沒有夠明顯的東西（藥材在框外、太小或太淡）";
+  $("herbinfo").className = b.found ? "quiet" : "err";
 }
 async function playFrames(v) {               // MQTT cannot stream: show the frames one by one
   const my = ++S.play, n = v.frames_in_file || v.frames || (v.frames_list || []).length;
@@ -1089,7 +1183,7 @@ document.addEventListener("click", async e => {
   if (sel) { e.stopPropagation(); selSet(sel.dataset.kind, sel.dataset.sel, sel.checked); return; }
   if (t.closest("[data-mqttlogin]")) { e.preventDefault(); return mqttLogin(); }
   if (t.closest("[data-closeview]") || t.id === "viewer") { $("viewer").hidden = true; return; }
-  if (t.id === "areachk") { const a = $("viewer")?.querySelector(".recogarea"); if (a) a.hidden = !t.checked; return; }
+  if (t.id === "areachk") { $("viewer")?.querySelectorAll(".recogarea, .herbbox").forEach(a => { a.hidden = !t.checked; }); return; }
   if (T()) { const a = t.closest("a[href^='/files/'], a[href^='/api/']"); if (a && !a.classList.contains("dl")) { e.preventDefault(); return mqOpen(a.getAttribute("href")); } }
   else { const a = t.closest("a[href^='/files/']"); const h = a && a.getAttribute("href");
          if (h && !a.classList.contains("dl") && !/[?&]dl=1/.test(h) && isCamPhoto(h.split("?")[0])) { e.preventDefault(); return viewer(h, "image/jpeg", h.split("?")[0]); } }

@@ -277,6 +277,26 @@ def load_image(path):
     return im.convert("RGB")
 
 
+def find_herbs(path):
+    """v3.7.2: where the recognizer finds herbs in a saved photo, in that photo's own pixels
+    (the same steps as recognition: 320x240 draft, light correction, centre square, PL pass 1).
+    -> {w, h, area: [left, top, w, h], found, boxes: [[x0, y0, x1, y1], ...] biggest first, hw}"""
+    with Image.open(path) as im:
+        W, H = im.size
+    img = load_image(path)
+    fixed, _ = light_fix(img)
+    an = analyze(prepare(fixed))
+    w, h = img.size
+    kx, ky = W / float(w), H / float(h)
+    l, t, s = prepare_rect(img.size)
+    f = s / float(SIZE)
+    parts = an["shape"]["parts"] if an["bbox"] is not None else []
+    box = lambda b: [int(round((l + b[0] * f) * kx)), int(round((t + b[1] * f) * ky)),
+                     int(round((l + (b[2] + 1) * f) * kx)), int(round((t + (b[3] + 1) * f) * ky))]
+    return {"w": W, "h": H, "area": [int(round(l * kx)), int(round(t * ky)), int(round(s * kx)), int(round(s * ky))],
+            "found": bool(parts), "boxes": [box(p["box"]) for p in parts], "hw": bool(an.get("hw"))}
+
+
 # ------------------------------------------------------------------ softmax classifier
 def train_softmax(X, y, n_cls, iters=400, lr=0.5, l2=1e-3):
     n, d = X.shape

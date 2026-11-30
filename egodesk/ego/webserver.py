@@ -329,10 +329,12 @@ class Handler(BaseHTTPRequestHandler):
         if a == "config":
             m = (self.app.ui.cfg.get("mqtt") if self.app.ui else None) or {}
             return self._json({"mqtt_ws": "ws://%s:9001" % m["host"] if m.get("host") else None,
-                               "mqtt_user": m.get("user"), "version": "3.7",
+                               "mqtt_user": m.get("user"), "version": "3.7.2",
                                "classes": list(system.CLASS_DIRS)})
         if a == "state":                                    # shared by every page (header, counts)
             return self._json(self._state())
+        if a == "photobox":                                 # v3.7.2: herb boxes on a training / result photo
+            return self._photobox(q)
         if a == "rev":
             return self._json({"rev": db.rev, "status_rev": db.status_rev, "job": db.job,
                                "active_model": self._active(), "train": self._train_brief(),
@@ -850,6 +852,25 @@ class Handler(BaseHTTPRequestHandler):
             data = f.read()
         hdr = {"Content-Disposition": self._download_name(os.path.basename(path))} if q.get("dl") else None
         self._send(200, data, ctype, hdr)
+
+    def _photobox(self, q):
+        """where the recognizer finds herbs in one saved photo (only training/dataset and results JPEGs)"""
+        rel = q.get("path") or ""
+        parts = rel.split("/") if isinstance(rel, str) else []
+        if (len(parts) < 2 or any(x in ("", ".", "..") or "\\" in x or "\0" in x for x in parts)
+                or not (parts[0] == "results" or parts[:2] == ["training", "dataset"])
+                or parts[-1].rsplit(".", 1)[-1].lower() not in ("jpg", "jpeg")):
+            return self._err("not found", 404)
+        home = os.path.realpath(system.HOME)
+        path = os.path.realpath(os.path.join(home, *parts))
+        roots = (os.path.realpath(system.DIRS["results"]), os.path.realpath(system.DIRS["dataset"]))
+        if not any(path.startswith(r + os.sep) for r in roots) or not os.path.isfile(path):
+            return self._err("not found", 404)
+        from . import model
+        try:
+            return self._json(model.find_herbs(path))
+        except (OSError, ValueError):
+            return self._err("照片讀不出來", 404)
 
     def _stream(self, path, v):
         data, fr = _jpeg_frames(path)
