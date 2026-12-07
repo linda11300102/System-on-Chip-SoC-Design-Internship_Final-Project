@@ -23,7 +23,7 @@
 | [03g](成果/03g_DesignRuns.png) <img width="420" alt="03g_DesignRuns" src="成果/03g_DesignRuns.png" /> | impl_1 總覽：WNS 3.640、功耗 1.779 W、LUT、FF、BRAM、Failed Routes 0 | ④ PPA |
 | 04 | **AXI 與驅動實測（上板）**<br>截圖：[fftest](成果/04a_fftest.png)（CPU vs DMA）、[mboxtest](成果/04b_mboxtest.png)（RISC-V 心跳）、[ledirqtest](成果/04c_ledirqtest.png)（按鈕中斷計數）<br>影片：[按 BTNC 拍照辨識](成果/04d_按鈕拍照.mp4)（RISC-V → mailbox → ARM，LED1 閃類別次數） | ①③ |
 | 05 影片太大了，請下載| **板子觸控螢幕**<br>拍照辨識：[影片 1](成果/05a_觸控螢幕拍照辨識_1.mp4)（2 分 05 秒）、[影片 2](成果/05b_觸控螢幕拍照辨識_2.mp4)（1 分 52 秒）、[影片 3](成果/05c_觸控螢幕拍照辨識_3.mp4)（42 秒）<br>影片辨識：[影片](成果/05d_觸控螢幕影片辨識.mp4)（1 分 16 秒） | 功能 |
-| 06 | **筆電遠端（MQTT dashboard，與網頁畫面相同）**<br>拍照辨識：[影片](成果/06a_遠端拍照辨識.mp4)<br>影片辨識：[影片](成果/06b_遠端影片辨識.mp4)（結果自動存進辨識紀錄） | 功能、介面 |
+| 06 自行下載 | **筆電遠端（MQTT dashboard，與網頁畫面相同）**<br>拍照辨識：[影片](成果/06a_遠端拍照辨識.mp4)<br>影片辨識：[影片](成果/06b_遠端影片辨識.mp4)（結果自動存進辨識紀錄） | 功能、介面 |
 | [07](成果/07_訓練與驗收.mp4) | 訓練、重新診斷、驗收 SQL | ⑤ 驗證 |
 | 08 | 文件：[docs/PPA.md](docs/PPA.md)（效能、面積、功耗、時序、記憶體存取次數）、[docs/VERIFICATION.md](docs/VERIFICATION.md)（期待 vs 量測） | ④⑤ |
 
@@ -50,7 +50,7 @@ flowchart TB
     PL -. "4 條中斷" .-> DRV
 ```
 
-- **Linux**：自己編的 U-Boot 2026.01、kernel 6.18.0-ego（linux-xlnx `xilinx-v2026.1`），根目錄是 Ubuntu 26.04 armhf（離線安裝到 USB 隨身碟）。
+- **Linux**：AI編寫的 U-Boot 2026.01、kernel 6.18.0-ego（linux-xlnx `xilinx-v2026.1`），根目錄是 Ubuntu 26.04 armhf（離線安裝到 USB 隨身碟）。
 - **EgoDesk**：觸控螢幕桌面、網頁（`http://<板子>:8080`）與 MQTT 遠端操作，功能包括拍照與影片辨識、訓練資料、模型訓練、資料管理、回收桶。
 
 實際的 Vivado Block Design：
@@ -71,7 +71,6 @@ flowchart TB
 | ④ Bonus：PPA | [docs/PPA.md](docs/PPA.md)（效能、面積、功耗、時序、記憶體存取次數） |
 | ⑤ Specifications | [docs/SPEC.md](docs/SPEC.md)（功能、效能、介面、驗證、限制） |
 | ⑤ Analysis（Breakdown） | [docs/ANALYSIS.md](docs/ANALYSIS.md) |
-| ⑤ 餵給 AI（Bonus） | [分工.md](分工.md) |
 | ⑤ Design（架構、FSM、流程圖） | [docs/DESIGN.md](docs/DESIGN.md) |
 | ⑤ Verification（期待 vs 量測） | [docs/VERIFICATION.md](docs/VERIFICATION.md) |
 | ⑤ Code（*.v、*.c、BD） | [rtl/](rtl/)、[driver/](driver/)、[riscv/](riscv/)、[vivado/](vivado/)、[egodesk/](egodesk/) |
