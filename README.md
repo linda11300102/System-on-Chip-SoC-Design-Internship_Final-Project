@@ -7,7 +7,7 @@
 ## 展示影片/照片
 
 <!-- 精華版：在 GitHub 網頁編輯這個檔案時，把 成果/精華.mp4 拖到這一行，換成 GitHub 產生的影片連結 -->
-
+<img width="2837" height="2355" alt="5DBB5761-0CA3-4123-B034-0A6074B13AE1" src="https://github.com/user-attachments/assets/bee044b6-024a-48d9-8809-6dbb1e217fac" />
 ![板子、攝影機、螢幕與接線](成果/01_板子與接線.jpg)
 
 完整影片/照片，放在 [成果/](成果/)：
