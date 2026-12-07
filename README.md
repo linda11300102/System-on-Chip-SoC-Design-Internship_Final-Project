@@ -26,7 +26,7 @@
 | 06 自行下載 | **筆電遠端（MQTT dashboard，與網頁畫面相同）**<br>拍照辨識：[影片](成果/06a_遠端拍照辨識.mp4)<br>影片辨識：[影片](成果/06b_遠端影片辨識.mp4)（結果自動存進辨識紀錄） | 功能、介面 |
 | [07a](成果/07a_驗收SQL.png) <img width="420" alt="07a_驗收SQL" src="成果/07a_驗收SQL.png" /> | **驗收 SQL**（網頁「資料管理 → SQL 查詢」）：7 類「信心≥95%的比例」全部 ≥ 95%（最低黨參 96.0%、西洋參 96.5%）；信心來自重新診斷（5 折交叉驗證） | ⑤ 驗證 |
 | [07b](成果/07b_模型.png) <img width="420" alt="07b_模型" src="成果/07b_模型.png" /> | **模型**：辨識使用第 36 代 `model_20261207_014427`（訓練 100.0%、驗證 99.3%、1,597 張照片） | ⑤ 驗證 |
-| 08 | 文件：[docs/PPA.md](docs/PPA.md)（效能、面積、功耗、時序、記憶體存取次數）、[docs/VERIFICATION.md](docs/VERIFICATION.md)（期待 vs 量測） | ④⑤ |
+| 08 點連結| 文件：[docs/PPA.md](docs/PPA.md)（效能、面積、功耗、時序、記憶體存取次數）、[docs/VERIFICATION.md](docs/VERIFICATION.md)（期待 vs 量測） | ④⑤ |
 
 
 ## 系統架構
