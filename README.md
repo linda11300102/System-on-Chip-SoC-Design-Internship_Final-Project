@@ -2,7 +2,7 @@
 
 在 EGO-XZ7（Xilinx Zynq-7020）上，用**AI寫的 FPGA 硬體加速器**計算影像特徵，辨識白紙上的 7 類中藥材(其中一類為空的)：紅參、黨參、西洋參、丹參、玫瑰花、月季花、其他（空白）。結果顯示在板子的觸控螢幕，也可以從筆電遠端操作：用瀏覽器直接連板子的網頁，或開 MQTT dashboard 經 MQTT 連線，兩者畫面相同。
 
-**組員**：我、Claude（AI，分工見 [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md)）、我家那隻
+**組員**：我、Claude（AI）、我家那隻(分工見 [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md))。
 
 ## 展示影片
 
