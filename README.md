@@ -13,7 +13,14 @@
 |---|---|---|
 | [01](成果/01_板子與接線.jpg) <img width="420" alt="5DBB5761-0CA3-4123-B034-0A6074B13AE1" src="https://github.com/user-attachments/assets/bee044b6-024a-48d9-8809-6dbb1e217fac" />| 照片：板子、攝影機、螢幕、接線 | 題目 |
 | [02](成果/02_Linux開機與驅動.mp4) | U-Boot → kernel → Ubuntu、ifconfig、insmod／lsmod／rmmod | ③ Driver |
-| 03 | 截圖：[Block Design](成果/03a_BlockDesign.png)、[位址表](成果/03b_AddressEditor.png)、[資源用量](成果/03c_Utilization.png)、[時序](成果/03d_Timing.png)、[功耗](成果/03e_Power.png)、[各模組功耗](成果/03e3_Power_各模組.png)、[testbench 全過](成果/03f_testbench全過.png)、[Design Runs](成果/03g_DesignRuns.png) | ①②④⑤ |
+| [03a](成果/03a_BlockDesign.png) <img width="420" alt="03a_BlockDesign" src="成果/03a_BlockDesign.png" /> | Vivado Block Design：PS、AXI SmartConnect、flower_feat、AXI DMA、mailbox、led_irq_ctrl、RISC-V | ①②⑤ 架構 |
+| [03b](成果/03b_AddressEditor.png) <img width="420" alt="03b_AddressEditor" src="成果/03b_AddressEditor.png" /> | 位址表：ARM 與 RISC-V 兩邊看到的位址；DMA 經 HP0 讀 DDR | ① ⑤ 介面 |
+| [03c](成果/03c_Utilization.png) <img width="420" alt="03c_Utilization" src="成果/03c_Utilization.png" /> | 資源用量：LUT 35,559（66.84%）、FF 11,165、BRAM 3、DSP 0 | ④ Area |
+| [03d](成果/03d_Timing.png) <img width="420" alt="03d_Timing" src="成果/03d_Timing.png" /> | 時序：WNS 3.640 ns、WHS 0.027 ns，全部通過（50 MHz） | ④ Performance |
+| [03e](成果/03e_Power.png) <img width="420" alt="03e_Power" src="成果/03e_Power.png" /> | 功耗：1.779 W，PS7 1.525 W、PL 約 0.107 W | ④ Power |
+| [03e3](成果/03e3_Power_各模組.png) <img width="420" alt="03e3_Power_各模組" src="成果/03e3_Power_各模組.png" /> | 各模組功耗：flower_feat 0.087 W、rv_subsys 0.004 W、axi_dma 0.004 W | ④ Power |
+| [03f](成果/03f_testbench全過.png) <img width="420" alt="03f_testbench全過" src="成果/03f_testbench全過.png" /> | `sh tb/run_tests.sh` 全部通過：led_irq_ctrl、flower_feat 26/26、記憶體存取次數、RISC-V | ⑤ Verification |
+| [03g](成果/03g_DesignRuns.png) <img width="420" alt="03g_DesignRuns" src="成果/03g_DesignRuns.png" /> | impl_1 總覽：WNS 3.640、功耗 1.779 W、LUT、FF、BRAM、Failed Routes 0 | ④ PPA |
 | [04](成果/04_AXI與驅動實測.mp4) | fftest（CPU vs DMA）、mboxtest、ledirqtest | ①③ |
 | [05](成果/05_觸控螢幕辨識.mp4) | 觸控螢幕拍照辨識，混放多塊藥材 | 功能 |
 | [06](成果/06_網頁與MQTT.mp4) | 網頁、影片辨識、筆電 MQTT 遠端 | 功能、介面 |
