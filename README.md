@@ -219,6 +219,6 @@ EGO_FAKE=1 python3 tests/release_check.py herb_dataset_650.zip model_v3.7.zip   
 
 ## 授權
 
-- 自己寫的程式（RTL、韌體、EgoDesk、腳本、文件）：MIT，見 [LICENSE](LICENSE)。
+- AI寫的程式（RTL、韌體、EgoDesk、腳本、文件）：MIT，見 [LICENSE](LICENSE)。
 - Linux 驅動 `driver/*/*.c`：GPL-2.0（Linux 模組的要求）。
 - 第三方：見 [NOTICE.md](NOTICE.md)。PicoRV32（ISC）、MQTT.js（MIT）；Release 的 zImage、U-Boot、BusyBox、e2fsprogs 都是 GPL，原始碼取得方式列在 NOTICE。
