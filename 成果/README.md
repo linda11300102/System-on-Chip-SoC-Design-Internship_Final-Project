@@ -21,7 +21,6 @@
 | `04a_fftest.png` | 上板 `fftest`：CPU vs DMA 時間、逐位元比對 |
 | `04b_mboxtest.png` | 上板 `mboxtest status`：RISC-V 心跳 |
 | `04c_ledirqtest.png` | 上板 `ledirqtest`：按 BTNC，press N = hw count N |
-| `04d_按鈕拍照.mp4` | 按 BTNC → RISC-V → mailbox → ARM 拍照辨識 → LED1 閃類別次數 |
 | `05a_觸控螢幕拍照辨識_1.mp4` | 觸控螢幕拍照辨識，影片 1（2 分 05 秒，無音軌） |
 | `05b_觸控螢幕拍照辨識_2.mp4` | 觸控螢幕拍照辨識，影片 2（1 分 52 秒，無音軌） |
 | `05c_觸控螢幕拍照辨識_3.mp4` | 觸控螢幕拍照辨識，影片 3（42 秒，無音軌） |
