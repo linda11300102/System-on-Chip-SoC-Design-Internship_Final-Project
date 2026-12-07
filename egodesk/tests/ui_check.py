@@ -46,7 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np                      # noqa: E402
 from PIL import Image, ImageDraw        # noqa: E402
 from playwright.sync_api import sync_playwright   # noqa: E402
-from ego import hw, model, system          # noqa: E402
+from ego import hw, model, system, webserver  # noqa: E402
 import mqtt_harness as H                 # noqa: E402
 
 model.USE_HW = False
@@ -367,6 +367,15 @@ def main():
         expect("說明只出現一次", pg.evaluate("document.querySelectorAll('#bigphoto .nobox').length") == 1)
         go("#/result/%d" % rid, "#bigphoto .photo img")
         expect("有框的照片沒有「沒有找到」字樣", pg.locator("#bigphoto .nobox").count() == 0)
+        expect("詳細頁「模型」寫出是哪一個模型（v3.7.12；這筆是示範規則辨識的）",
+               pg.locator("#modelid").count() == 1 and pg.inner_text("#modelid") == "示範規則",
+               pg.locator("#modelid").count() and pg.inner_text("#modelid"))
+        h = pg.evaluate("""[modelTag({model_slot: 'model_live', model_time: '2026-12-01 14:30:25'}),
+                            modelTag({model_slot: 'model_20261201_140113', model_time: '2026-12-01 14:01:13'}),
+                            modelTag({model_slot: null}), modelTag({model_slot: '<b>x</b>'})]""")
+        expect("模型名稱的寫法：即時學習標出來、附訓練時間；舊的結果不顯示；名稱會跳脫",
+               h == ["model_live（即時學習），2026-12-01 14:30:25 訓練", "model_20261201_140113，2026-12-01 14:01:13 訓練", "",
+                     "&#60;b&#62;x&#60;/b&#62;"], h)
         shot("boxes")
 
         print("== 訓練照片頁版面：照片放在右邊寬的那一欄（v3.5.3，以前排到左下窄欄，右邊空一大片）")
@@ -595,7 +604,9 @@ def main():
 
         print("== v3.6：舊版特徵的模型要說出來（以前悄悄改用示範規則）、模型頁寫找不到藥材幾張")
         info = model.load_info(slot) or {}
-        expect("新訓練的模型是目前的特徵版本（model.FEAT_VER）、有亮度擴增", info.get("feat_ver") == model.FEAT_VER and info.get("aug_rows", 0) > 0,
+        # v3.7.29: brightness copies only when model.TRAIN_AUG is on (off by default: the display box is lit the same)
+        expect("新訓練的模型是目前的特徵版本（model.FEAT_VER）、亮度擴增照 model.TRAIN_AUG", info.get("feat_ver") == model.FEAT_VER
+               and (info.get("aug_rows", 0) > 0) == bool(model.TRAIN_AUG),
                {k: info.get(k) for k in ("feat_ver", "aug_rows", "no_herb")})
         go("#/models/" + slot, "svg")
         kv = pg.inner_text("#main .kv")
@@ -691,6 +702,57 @@ def main():
         expect("SQL 頁自己更新後：還在 SQL 分頁、框沒有跳回頂端", g["shown"] == ["sql"] and t0 > 0 and abs(g["top"] - t0) <= 40, (t0, g))
         shot("data_fit")
 
+        print("== 問題資料（v3.7.8）：標對了，保留 → 不再列為可疑；取消保留 → 再列出來")
+        from ego import db as dbm
+        dd = dbm.get()
+        s1 = api("/api/dataset/" + urllib.parse.quote("紅參") + "?state=active")["rows"][0]["name"]
+        s2 = api("/api/dataset/" + urllib.parse.quote("黨參") + "?state=active")["rows"][0]["name"]
+        dd.save_diagnosis([(s1, "黨參", 0.7, 0.22), (s2, "月季花", 0.6, 0.27)], "畫面測試")
+        go("#/data?tab=suspects", "#sus .thumbs")
+        wait_js(pg, "document.querySelectorAll('#sus [data-sel]').length === 2", 8000)
+        expect("問題資料有「標對了，保留」按鈕和說明", pg.locator("#sus [data-act=keep]").count() == 1 and "標對了，保留＝" in pg.inner_text("#sus"))
+        pg.locator('#sus [data-sel="%s"]' % s1).check()
+        click("#sus [data-act=keep]")
+        settle()
+        wait_js(pg, "document.querySelectorAll('#sus [data-sel]').length === 1", 8000)
+        expect("保留後：可疑只剩 1 張、下面「已保留」有它（綠色標籤）",
+               pg.locator('#sus [data-sel="%s"]' % s1).count() == 0 and pg.locator('#kept [data-sel="%s"]' % s1).count() == 1
+               and "已保留（1 張）" in pg.inner_text("#kept") and pg.locator("#kept .st-kept").count() == 1, pg.inner_text("#kept")[:200])
+        shot("data_kept")
+        expect("資料庫：suspects 不含它、reviewed 記了它的類別",
+               [r["name"] for r in dd.query("SELECT name FROM suspects")] == [s2]
+               and dd.one("SELECT label FROM reviewed WHERE name = ?", (s1,))["label"] == "紅參")
+        go("#/data?tab=acts", "#acts table")
+        expect("操作紀錄有「保留訓練照片（標對了）」", "保留訓練照片（標對了）" in pg.inner_text("#acts"))
+        go("#/folders/紅參/active", "#rscroll .thumbs")
+        th = pg.locator('#rscroll .th:has([data-sel="%s"])' % s1)
+        expect("訓練照片頁：這張顯示「已保留」、不顯示「像 黨參」", th.locator(".st-kept").count() == 1 and th.locator(".st-wrong").count() == 0)
+        go("#/data?tab=suspects", "#kept .thumbs")
+        click("#kept [data-selall]")
+        click("#kept [data-act=unkeep]")
+        settle()
+        wait_js(pg, "document.querySelectorAll('#sus [data-sel]').length === 2", 8000)
+        expect("取消保留：回到可疑清單，「已保留」消失", pg.locator('#sus [data-sel="%s"]' % s1).count() == 1 and pg.inner_text("#kept").strip() == "")
+        g = pg.evaluate(DG)
+        expect("問題資料頁整頁不捲", g["page"] <= 1, g)
+        shot("data_keep")
+        if not MQTT:                                      # a board still on v3.7.7: no `kept` view
+            dd.save_diagnosis([(s1, "黨參", 0.7, 0.22)], "畫面測試：舊板子")
+            n_err = len(errors)
+            pg.route(lambda u: "/api/sql" in u and "kept" in urllib.parse.unquote(u),
+                     lambda rt: rt.fulfill(status=400, content_type="application/json", body='{"error": "no such table: kept"}'))
+            go("#/data?tab=suspects", "#sus .thumbs")
+            wait_js(pg, "document.getElementById('kept').textContent.includes('比較舊')", 8000)
+            expect("板子是舊版（沒有 kept）：資料管理照常顯示，可疑照片還在，沒有保留按鈕、提示更新板子",
+                   pg.locator('#sus [data-sel="%s"]' % s1).count() == 1 and pg.locator("#sus [data-act=keep]").count() == 0
+                   and "deploy_to_board.bat" in pg.inner_text("#kept") and "讀取失敗" not in pg.inner_text("#main"), pg.inner_text("#main")[:300])
+            go("#/data?tab=fit", "#fit .kv")
+            expect("舊板子：擬合度分頁也照常", "讀取失敗" not in pg.inner_text("#main"))
+            pg.unroute_all()
+            errors[n_err:] = [e for e in errors[n_err:]                # the 400s this part made on purpose
+                              if not (e.startswith("HTTP 400") and "kept" in urllib.parse.unquote(e))]
+        dd.save_diagnosis([], "畫面測試：清除")             # back to "not diagnosed" for the rest of the test
+
         print("== 板子上直接動檔案（不經網頁）→ 開著的頁面自己更新")
         go("#/folders/丹參/active", ".thumbs")
         n0 = pg.locator(".thumbs [data-sel]").count()
@@ -779,11 +841,13 @@ def main():
         rd = os.path.join(system.DIRS["results"], time.strftime("%Y%m%d"))      # more results than fit
         os.makedirs(rd, exist_ok=True)                    # the test may run past midnight: a new day's folder
         for i in range(25):
-            stem = time.strftime("%H%M%S") + "_home%02d" % i
+            when = time.localtime(time.time() + (2 if i == 24 else 0))   # the two-herb one is the latest
+            stem = time.strftime("%H%M%S", when) + "_home%02d" % i
             open(os.path.join(rd, stem + ".jpg"), "wb").write(jpeg("丹參"))
-            json.dump({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "label": "丹參", "conf": 0.8, "source": "photo",
+            json.dump({"time": time.strftime("%Y-%m-%d %H:%M:%S", when), "label": "丹參", "conf": 0.8, "source": "photo",
                        "bbox": [40, 40, 80, 80], "found": True, "top": [["丹參", 0.8]],
-                       "objects": [{"label": "丹參", "conf": 0.8, "box": [40, 40, 80, 80]}]},
+                       "objects": [{"label": "丹參", "conf": 0.8, "box": [40, 40, 80, 80]}] + (
+                           [{"label": "丹參", "conf": 0.6, "box": [90, 60, 115, 90]}] if i == 24 else [])},
                       open(os.path.join(rd, stem + ".json"), "w"))
         go("#/", "#camimg")
         wait_js(pg, "document.querySelectorAll('.recentcard tr[data-go]').length === 20", 10000)
@@ -796,7 +860,59 @@ def main():
         pg.wait_for_timeout(300)
         expect("滾輪捲的是最近 20 筆的框", pg.evaluate("document.querySelector('.recentcard .scroll').scrollTop") > 0
                and pg.evaluate("scrollY") == 0)
+        # v3.7.7: the latest result's photo with its herb boxes in the 辨識結果 card
+        last = api("/api/overview")["last"]
+        wait_js(pg, "document.querySelector('#homephoto svg') !== null", 10000)
+        hp = pg.evaluate("""() => { const p = document.getElementById('homephoto'), im = p.querySelector('img');
+            return {src: im.getAttribute('src') || '', boxes: p.querySelectorAll('svg > g').length,
+                    w: Math.round(p.getBoundingClientRect().width), inres: !!p.closest('[data-go^="#/result/"]')}; }""")
+        expect("首頁辨識結果卡片有最新一筆的照片（兩塊藥材），框數＝物件數", len(last["objects"]) == 2 and hp["boxes"] == 2 and hp["inres"]
+               and (MQTT or urllib.parse.unquote(hp["src"]).endswith(last["jpg"])), (hp, last["jpg"], len(last["objects"])))
+        expect("首頁照片不會太大（寬 ≤ 320 px）", 100 <= hp["w"] <= 320, hp)
+        for vw, vh in ((1280, 900), (1920, 910), (1440, 860), (1366, 768)):
+            pg.set_viewport_size({"width": vw, "height": vh})
+            pg.wait_for_timeout(400)
+            g = pg.evaluate("""() => { const r = document.querySelector('.recentcard').getBoundingClientRect(), sc = document.querySelector('.recentcard .scroll'),
+                cards = [...document.querySelectorAll('.homegrid > .card')].map(e => Math.round(e.getBoundingClientRect().height));
+                return {page: document.documentElement.scrollHeight - innerHeight, bottom: Math.round(r.bottom), h: innerHeight,
+                        box: sc.clientHeight, cards}; }""")
+            expect("%dx%d（有照片）：整頁不捲，最近 20 筆的框還有 ≥ 120 px" % (vw, vh), g["page"] <= 1 and g["bottom"] <= g["h"]
+                   and g["box"] >= 120, g)
+            expect("%dx%d：辨識結果卡片沒有比攝影機卡片高" % (vw, vh), g["cards"][1] <= g["cards"][0] + 1, g)
+        pg.set_viewport_size({"width": 1280, "height": 900})
+        pg.wait_for_timeout(300)
         shot("home_fit")
+        click("#homephoto")
+        pg.wait_for_selector("#bigphoto", timeout=8000)
+        h = pg.evaluate("location.hash")
+        expect("點首頁照片＝打開這一筆的詳細頁", h == "#/result/%d" % last["id"], h)
+
+        print("== 辨識紀錄 →「加入訓練照片」（v3.7.11）")
+        pg.wait_for_selector("#totrainbox select", timeout=8000)
+        expect("詳細頁有「加入訓練照片」：類別預設＝這筆的結果、同一種藥材沒有警告",
+               pg.eval_on_selector("#totrain", "e => e.value") == "丹參" and pg.locator("#totrainbox .err").count() == 0
+               and "照片裡只能有同一種藥材" in pg.inner_text("#totrainbox"), pg.inner_text("#totrainbox")[:200])
+        h = pg.evaluate("""toTraining({id: 1, label: '月季花', added: [], objects: [{label: '月季花', conf: 0.36},
+                           {label: '黨參', conf: 0.94}]})""")
+        expect("結果有兩種（月季花 36%、黨參 94%）：預設選信心總和高的黨參，並提醒確認是同一種",
+               "<option selected>黨參</option>" in h and "這張的結果有月季花、黨參" in h, h[:300])
+        n0 = api("/api/collect")["counts"]["丹參"]
+        click("[data-totrain]")
+        pg.wait_for_selector("#totrainbox .ok", timeout=8000)
+        n1 = api("/api/collect")["counts"]["丹參"]
+        expect("按下去：丹參訓練照片多 1 張，頁面顯示「已加入：丹參」、辨識紀錄還在",
+               n1 == n0 + 1 and "已加入：丹參" in pg.inner_text("#totrainbox") and pg.locator("#bigphoto img").count() == 1,
+               (n0, n1, pg.inner_text("#totrainbox")[:120]))
+        n_err = len(errors)
+        click("[data-totrain]")
+        pg.wait_for_timeout(800)
+        errors[n_err:] = [e for e in errors[n_err:] if not (e.startswith("HTTP 400") and "result_to_training" in e)]   # on purpose
+        expect("再按一次同一類：不會重複加入（提示已經加入過）", api("/api/collect")["counts"]["丹參"] == n1
+               and "已經加入過" in pg.inner_text("#toast"), pg.inner_text("#toast"))
+        added = api("/api/result/%d" % last["id"])["added"]
+        post_api("/api/act", {"kind": "photo", "op": "trash", "keys": [a["name"] for a in added]})   # leave the counts as they were
+        expect("移到回收桶後恢復原本張數", api("/api/collect")["counts"]["丹參"] == n0)
+        shot("result_totrain")
         go("#/models", "table")       # v3.7.2: 辨識紀錄、訓練照片 now fill the window too; 模型 still scrolls as a page
         expect("其他頁面照常可以整頁捲（不受首頁影響）", not pg.evaluate("document.getElementById('main').classList.contains('fit')"))
 
@@ -839,10 +955,51 @@ def main():
         click("[data-cmd=record_stop]")
         settle()
         expect("開始／停止錄影送到板子", UI.cmds[k:] == ["record_start", "record_stop"], UI.cmds[k:])
+        # v3.7.21: video results box the herbs on the live camera (gone 2 s after the last one)
+        objs = [{"label": "丹參", "conf": 0.97, "box": [40, 50, 80, 70]},
+                {"label": "<img src=x onerror=window.__pwned=1>", "conf": 0.5, "box": [10, 10, 20, 20]}]
+
+        def vidres(mode):
+            # over MQTT: the real ego-xz7/result from the board's link; the board's own page here has no
+            # MQTT login (not set up in this test), so the same message goes straight to its handler
+            if MQTT:
+                board.link.publish_result([["丹參", 0.97]], [40, 50, 80, 70], mode, force=True, objects=objs)
+            else:
+                from ego import mqtt_link
+                pg.evaluate("m => camBoxes(m.mode === 'video' ? m : null)",
+                            mqtt_link.make_result([["丹參", 0.97]], [40, 50, 80, 70], mode, objects=objs))
+        vidres("video")
+        wait_js(pg, "document.querySelectorAll('#camimg ~ svg.camboxes rect').length === 4", 8000)
+        geo = pg.evaluate("""() => { const s = document.querySelector('svg.camboxes'), r = s.querySelector('rect');
+            return {vb: s.getAttribute('viewBox'), x: +r.getAttribute('x'), y: +r.getAttribute('y'), w: +r.getAttribute('width'),
+                    t: [...s.querySelectorAll('text')].map(e => e.textContent)}; }""")
+        W, H_ = [float(v) for v in geo["vb"].split()[2:]]
+        sd = min(W, H_) * model.CENTER
+        f = sd / 128
+        expect("影片辨識：即時畫面框出藥材（框在辨識範圍裡的正確位置）",
+               abs(geo["x"] - ((W - sd) / 2 + 40 * f)) < 0.5 and abs(geo["y"] - ((H_ - sd) / 2 + 50 * f)) < 0.5
+               and abs(geo["w"] - 41 * f) < 0.5, geo)
+        expect("影片辨識框的文字（標籤是純文字）", geo["t"][0] == "1. 丹參 97%" and geo["t"][1].startswith("2. <img"), geo["t"])
+        pg.wait_for_timeout(2600)
+        expect("影片辨識停止後框自動消失", pg.locator("svg.camboxes").count() == 0)
+        vidres("video")
+        wait_js(pg, "document.querySelectorAll('svg.camboxes').length === 1", 8000)
+        vidres("photo")
+        wait_js(pg, "document.querySelectorAll('svg.camboxes').length === 0", 8000)
+        expect("拍照結果不畫在即時畫面上", pg.locator("svg.camboxes").count() == 0)
         click("[data-cmd=capture]")
         settle()
         expect("遠端拍照送到板子", UI.cmds[-1:] == ["web_capture"], UI.cmds[-1:])
         go("#/system", "main .kv")
+        ver = pg.inner_text("#verline")              # v3.7.6
+        expect("系統頁顯示網頁和板子的版本，兩個一樣、沒有警告", ver.strip() == "網頁 %s・板子 %s" % (webserver.VERSION, webserver.VERSION), ver)
+        vp = [int(x) for x in webserver.VERSION.split(".")]
+        older = ["%d.%d.%d" % (vp[0], vp[1], vp[2] - 1), "%d.%d.5" % (vp[0], vp[1] - 1)]          # e.g. 3.7.9, 3.6.5
+        newer = ["%d.%d.%d" % (vp[0], vp[1], vp[2] + 1), "%d.%d.%d" % (vp[0], vp[1], vp[2] + 10)]  # 3.7.11, 3.7.20
+        ver = pg.evaluate("v => v.map(verLine)", older)
+        expect("板子比網頁舊（%s）：提示重新部署" % "、".join(older), all("板子是舊的" in v and "deploy_to_board.bat" in v for v in ver), ver)
+        ver = pg.evaluate("v => v.map(verLine)", newer)
+        expect("網頁比板子舊（%s，版本號照數字比）：提示 Ctrl+F5" % "、".join(newer), all("網頁是舊的" in v for v in ver), ver)
         click("[data-power=reboot]")
         pg.wait_for_selector("#confirm:not([hidden])")
         expect("重新開機會先問", "重新開機" in pg.inner_text("#confirm-msg"))
@@ -962,6 +1119,35 @@ def main():
         wait_js(pg, "!document.getElementById('camarea').hidden", 8000)
         r = pg.evaluate(AREA_JS, ["#camarea", "#camimg", api("/api/state")["recog_area"]])
         expect("拍訓練照片的攝影機畫面上有紅框，位置正確", r == "ok", r)
+        # v3.7.3: the page does not scroll; 最近拍的 takes the rest of the right card; the camera shrinks on low windows
+        CG = """() => { const pg = document.getElementById('colpage'), cam = document.getElementById('colcam'), side = document.getElementById('colside');
+            const b = document.getElementById('rscroll'), r = document.getElementById('rrail'), a = side.querySelector('.actbar');
+            const ph = cam.querySelector('.photo.cam').getBoundingClientRect();
+            return {page: document.documentElement.scrollHeight - innerHeight, ih: innerHeight,
+                    cam: Math.round(cam.getBoundingClientRect().bottom), side: Math.round(side.getBoundingClientRect().bottom),
+                    photo: [Math.round(ph.width), Math.round(ph.height), Math.round(ph.bottom)],
+                    box: b ? [b.scrollHeight, b.clientHeight] : null, rail: b && r ? [Math.round(r.getBoundingClientRect().left - b.getBoundingClientRect().right),
+                    Math.round(r.getBoundingClientRect().height - b.getBoundingClientRect().height)] : null,
+                    act: a ? Math.round(a.getBoundingClientRect().bottom) : null}; }"""
+        for vw, vh in ((1280, 900), (1920, 950), (1366, 768)):
+            pg.set_viewport_size({"width": vw, "height": vh})
+            pg.wait_for_timeout(400)
+            g = pg.evaluate(CG)
+            expect("遠端拍訓練照片 %dx%d：整頁不捲，兩張卡片都在視窗內" % (vw, vh), g["page"] <= 1 and g["cam"] <= g["ih"] and g["side"] <= g["ih"], g)
+            expect("遠端拍訓練照片 %dx%d：攝影機畫面完整（4:3、在卡片內）" % (vw, vh),
+                   abs(g["photo"][0] * 3 - g["photo"][1] * 4) <= 8 and g["photo"][2] <= g["cam"] and g["photo"][0] >= 300, g)
+            if g["box"]:
+                expect("遠端拍訓練照片 %dx%d：最近拍的在框裡捲，捲動條在框右邊、同高；操作列看得到" % (vw, vh),
+                       0 <= g["rail"][0] <= 12 and abs(g["rail"][1]) <= 2 and g["act"] <= g["ih"] and g["box"][1] >= 150, g)
+            r = pg.evaluate(AREA_JS, ["#camarea", "#camimg", api("/api/state")["recog_area"]])
+            expect("遠端拍訓練照片 %dx%d：紅框仍在攝影機畫面的中央正方形" % (vw, vh), r == "ok", r)
+        pg.set_viewport_size({"width": 1366, "height": 700})        # too low: a normal page that scrolls, 最近拍的 keeps its size
+        pg.wait_for_timeout(400)
+        g = pg.evaluate(CG)
+        expect("遠端拍訓練照片 1366x700（太矮）：改回一般可捲的頁面，最近拍的框不會被壓扁",
+               not pg.evaluate("document.getElementById('colpage').classList.contains('colfit')") and g["box"][1] >= min(300, g["box"][0]), g)
+        pg.set_viewport_size({"width": 1280, "height": 900})
+        pg.wait_for_timeout(300)
         expect("選單亮在「訓練照片」、位置列正確", pg.eval_on_selector_all("#nav a.on", "a => a.map(x => x.dataset.sec)") == ["folders"]
                and pg.inner_text("#crumbs").replace("\n", "").endswith("訓練照片›遠端拍訓練照片"), pg.inner_text("#crumbs"))
         wait_js(pg, "document.getElementById('campred').textContent.startsWith('目前模型')", 6000)
@@ -1075,12 +1261,18 @@ def main():
         vids = [r for r in api("/api/dataset/" + urllib.parse.quote("丹參"))["rows"] if r["source"] == "video"]
         expect("連拍＝照片來源、錄影擷取（已復原）不在使用中", not vids, len(vids))
         print("== 拍照頁下方：最近拍的照片，拍壞的直接刪")
-        def newest(lab, n=60):
-            rows = api("/api/dataset/" + urllib.parse.quote(lab) + "?state=active")["rows"]
-            return [r["name"] for r in sorted(rows, key=lambda r: (str(r["time"]), r["name"]), reverse=True)[:n]]
-        wait_js(pg, "document.querySelectorAll('#recent [data-sel]').length === %d" % min(60, cnt()), 8000)
+        def newest(lab, n=None):                  # v3.7.13: every photo of the class, newest first (all pages)
+            rows, off = [], 0
+            while True:
+                d = api("/api/dataset/" + urllib.parse.quote(lab) + "?state=active&offset=%d" % off)
+                rows += d["rows"]
+                off = len(rows)
+                if not d["rows"] or off >= d["total"]:
+                    break
+            return [r["name"] for r in sorted(rows, key=lambda r: (str(r["time"]), r["name"]), reverse=True)][:n]
+        wait_js(pg, "document.querySelectorAll('#recent [data-sel]').length === %d" % cnt(), 8000)
         shown = pg.eval_on_selector_all("#recent [data-sel]", "a => a.map(x => x.dataset.sel)")
-        expect("顯示最近的丹參（最多 60 張），最新的排第一", shown == newest("丹參"), (shown[:3], newest("丹參")[:3]))
+        expect("顯示丹參的全部照片，最新的排第一", shown == newest("丹參"), (shown[:3], newest("丹參")[:3]))
         if MQTT:
             wait_js(pg, "[...document.querySelectorAll('#recent img')].every(i => i.src.startsWith('blob:'))", 10000)
             expect("縮圖經 MQTT 載入", True)
@@ -1093,8 +1285,8 @@ def main():
         wait_js(pg, "!document.querySelector('#recent [data-sel=\"%s\"]')" % victim, 6000)
         expect("勾選拍壞的那張 → 移到回收桶：檔案進回收桶、張數 -1", cnt() == c0 + 10 and os.path.exists(system.trash_path(
             os.path.join(system.DIRS["dataset"], system.CLASS_DIRS["丹參"], victim))), (cnt(), c0))
-        wait_js(pg, "document.querySelectorAll('#recent [data-sel]').length === %d" % min(60, cnt()), 6000)
-        expect("最近照片自動補上下一張", pg.eval_on_selector_all("#recent [data-sel]", "a => a.map(x => x.dataset.sel)") == newest("丹參"))
+        wait_js(pg, "document.querySelectorAll('#recent [data-sel]').length === %d" % cnt(), 6000)
+        expect("刪掉後清單跟著更新", pg.eval_on_selector_all("#recent [data-sel]", "a => a.map(x => x.dataset.sel)") == newest("丹參"))
         click("[data-col=shot]")
         settle()
         wait_js(pg, "document.querySelector('#recent [data-sel]').dataset.sel === %s" % json.dumps(newest("丹參")[0]), 6000)
@@ -1107,11 +1299,19 @@ def main():
             system.save_training(jpeg("黨參"), "黨參", "cam")
             time.sleep(0.002)
         n_d = lambda: api("/api/collect")["counts"]["黨參"]
-        wait_js(pg, "document.querySelectorAll('#recent [data-sel]').length === 60", 10000)
         # a redraw can land in the middle of the 70 saves (MQTT is slower): wait for the one after the last save
         wait_js(pg, "document.querySelector('#recent h3').textContent.includes(%s)" % json.dumps("共 %d 張" % n_d()), 15000)
+        wait_js(pg, "document.querySelectorAll('#recent [data-sel]').length === %d" % n_d(), 10000)
         settle()
-        expect("超過 60 張時只放最新的 60 張，最新的排第一",
+        expect("照片很多時（黨參 %d 張）全部都放，最新的排第一（v3.7.13：以前只放最新 60 張）" % n_d(),
+               pg.eval_on_selector_all("#recent [data-sel]", "a => a.map(x => x.dataset.sel)") == newest("黨參"))
+        for _ in range(205 - n_d()):              # more than one page of the folder API (200)
+            system.save_training(jpeg("黨參"), "黨參", "cam")
+            time.sleep(0.002)
+        wait_js(pg, "document.querySelector('#recent h3').textContent.includes(%s)" % json.dumps("共 %d 張" % n_d()), 20000)
+        wait_js(pg, "document.querySelectorAll('#recent [data-sel]').length === %d" % n_d(), 15000)
+        settle()
+        expect("超過 200 張（黨參 %d 張）也全部放進來（分頁讀完）" % n_d(),
                pg.eval_on_selector_all("#recent [data-sel]", "a => a.map(x => x.dataset.sel)") == newest("黨參"))
         RAIL = """() => { const b = document.getElementById('rscroll'), r = document.getElementById('rrail'), t = document.getElementById('rthumb');
             const br = b.getBoundingClientRect(), rr = r.getBoundingClientRect(), tr = t.getBoundingClientRect(), cs = getComputedStyle(b);
@@ -1126,9 +1326,11 @@ def main():
         expect("標題提示可以往下捲", "往下捲看更早的" in geo["head"] and "共 %d 張" % n_d() in geo["head"], geo["head"])
         pg.mouse.move(*pg.evaluate("() => { const r = document.getElementById('rscroll').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"))
         y0 = pg.evaluate("scrollY")
-        for _ in range(12):
+        for _ in range(80):                       # until the bottom (205 photos: about 10000 px)
             pg.mouse.wheel(0, 400)
-            pg.wait_for_timeout(60)
+            pg.wait_for_timeout(40)
+            if pg.evaluate("() => { const b = document.getElementById('rscroll'); return b.scrollTop >= b.scrollHeight - b.clientHeight - 2; }"):
+                break
         st = pg.evaluate("() => { const b = document.getElementById('rscroll'); return [b.scrollTop, b.scrollHeight - b.clientHeight]; }")
         expect("用滑鼠滾輪在框裡捲：框捲到底，整頁不跟著捲", st[0] >= st[1] - 2 and st[0] > 0 and pg.evaluate("scrollY") == y0, (st, y0, pg.evaluate("scrollY")))
         g2 = pg.evaluate(RAIL)
@@ -1145,29 +1347,33 @@ def main():
         g7 = pg.evaluate(RAIL)
         expect("點把手上面的空白：往上捲一頁", abs(g7["top"] - max(0, g4["top"] - g4["ch"] * 0.9)) <= 2, (g4, g7))
         pg.mouse.move(*pg.evaluate("() => { const r = document.getElementById('rscroll').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"))
-        for _ in range(12):
+        for _ in range(80):                       # until the bottom (205 photos: about 10000 px)
             pg.mouse.wheel(0, 400)
-            pg.wait_for_timeout(60)
+            pg.wait_for_timeout(40)
+            if pg.evaluate("() => { const b = document.getElementById('rscroll'); return b.scrollTop >= b.scrollHeight - b.clientHeight - 2; }"):
+                break
         st = pg.evaluate("() => { const b = document.getElementById('rscroll'); return [b.scrollTop, b.scrollHeight - b.clientHeight]; }")
         old = newest("黨參")[-1]                  # the oldest one shown, at the very bottom of the box
         vis = pg.evaluate("""(n) => { const e = document.querySelector('#recent [data-sel="' + n + '"]').closest('.th').getBoundingClientRect(),
             b = document.getElementById('rscroll').getBoundingClientRect(); return e.top >= b.top - 1 && e.bottom <= b.bottom + 1; }""", old)
-        expect("捲到底看得到第 60 張（最早的那張）", vis)
+        expect("捲到底看得到最早的那張", vis)
         pg.locator('#recent [data-sel="%s"]' % old).check()
         click("#recent [data-act=trash]")
         pg.wait_for_selector("#confirm:not([hidden])")
         click("#confirm-yes")
         settle()
         wait_js(pg, "!document.querySelector('#recent [data-sel=\"%s\"]')" % old, 6000)
-        wait_js(pg, "document.querySelectorAll('#recent [data-sel]').length === 60", 6000)
-        expect("捲到底刪掉最早那張：進回收桶，框補上下一張", os.path.exists(system.trash_path(os.path.join(
+        wait_js(pg, "document.querySelectorAll('#recent [data-sel]').length === %d" % n_d(), 6000)
+        expect("捲到底刪掉最早那張：進回收桶，清單少一張", os.path.exists(system.trash_path(os.path.join(
             system.DIRS["dataset"], system.CLASS_DIRS["黨參"], old))) and
             pg.eval_on_selector_all("#recent [data-sel]", "a => a.map(x => x.dataset.sel)") == newest("黨參"))
-        st2 = pg.evaluate("document.getElementById('rscroll').scrollTop")
-        expect("重畫之後還停在原本捲到的位置（不會跳回最上面）", st2 > st[0] - 150, (st2, st[0]))
+        st2, mx2 = pg.evaluate("() => { const b = document.getElementById('rscroll'); return [b.scrollTop, b.scrollHeight - b.clientHeight]; }")
+        # the list is one photo shorter: if that emptied the last row, the box can only go as far as its new bottom
+        expect("重畫之後還停在原本捲到的位置（不會跳回最上面）", st2 > st[0] - 150 or (st2 >= mx2 - 2 and st2 > 0), (st2, mx2, st[0]))
         system.save_training(jpeg("黨參"), "黨參", "cam")          # a new photo arrives in the background
         wait_js(pg, "document.querySelector('#recent [data-sel]').dataset.sel === %s" % json.dumps(newest("黨參")[0]), 8000)
-        expect("背景來了新照片：排到第一張，捲動位置不變", pg.evaluate("document.getElementById('rscroll').scrollTop") > st[0] - 150)
+        st3 = pg.evaluate("document.getElementById('rscroll').scrollTop")   # compared with just before the new photo
+        expect("背景來了新照片：排到第一張，捲動位置不變", st3 > st2 - 150, (st3, st2, st[0]))   # the browser may keep the shown photos in place
         g5 = pg.evaluate(RAIL)
         expect("重畫之後捲動條還在、把手位置對得上", g5["vis"] == "visible" and abs(g5["th"][0] - (g5["rail"][3] - g5["th"][1]) * g5["top"] / g5["max"]) <= 3, g5)
         pg.click("[data-cl=丹參]")
@@ -1179,7 +1385,7 @@ def main():
         wait_js(pg, "document.querySelector('#recent h3').textContent.includes('黨參')", 6000)
         if MQTT:
             wait_js(pg, "[...document.querySelectorAll('#recent img')].every(i => i.src.startsWith('blob:'))", 20000)
-            expect("60 張縮圖都經 MQTT 載入", pg.locator("#recent img.broken").count() == 0)
+            expect("全部縮圖都經 MQTT 載入", pg.locator("#recent img.broken").count() == 0)
         shot("collect_scroll")
         pg.click("[data-cl=丹參]")
         pg.click("#livechk")
@@ -1287,8 +1493,9 @@ def main():
             truth = model.find_herbs(os.path.join(system.HOME, rel))
             if truth["found"]:
                 break
-        links.nth(k).scroll_into_view_if_needed()
-        links.nth(k).click()
+        one = pg.locator("#rscroll .thumbs a[href='%s']" % href)   # by href: the list may be redrawn meanwhile
+        one.scroll_into_view_if_needed()
+        one.click()
         pg.wait_for_selector("#viewer:not([hidden]) .areawrap img", timeout=8000)
         wait_js(pg, "document.getElementById('herbinfo') && !document.getElementById('herbinfo').textContent.includes('中')", 10000)
         hb = pg.evaluate("""() => { const im = document.querySelector('#viewer .areawrap img').getBoundingClientRect();
@@ -1299,6 +1506,20 @@ def main():
                all(abs(a - b) < 0.01 for u, v in zip(hb, want) for a, b in zip(u, v)), (hb, want))
         expect("照片框：寫出找到幾塊", ("找到 %d 塊藥材" % len(want)) in pg.inner_text("#herbinfo"), pg.inner_text("#herbinfo"))
         shot("viewer_herbbox")
+        # v3.7.28: the page redrawn in the background while the boxes are on their way (the board busy
+        # training): the boxes still come, no "讀不到藥材框：undefined"
+        pg.click("[data-closeview]")
+        pg.wait_for_selector("#viewer", state="hidden")
+        pg.route("**/api/photobox*", lambda route: (time.sleep(1.2), route.continue_()))
+        one.click()
+        pg.wait_for_selector("#viewer:not([hidden]) .areawrap img", timeout=8000)
+        pg.wait_for_timeout(300)
+        pg.evaluate("render(true)")
+        wait_js(pg, "document.getElementById('herbinfo') && !document.getElementById('herbinfo').textContent.includes('中')", 10000)
+        pg.unroute("**/api/photobox*")
+        expect("照片框：背景重畫頁面時藥材框照樣出來（不會「讀不到藥材框：undefined」）",
+               "undefined" not in pg.inner_text("#herbinfo") and pg.locator("#viewer .herbbox").count() == len(want),
+               (pg.inner_text("#herbinfo"), pg.locator("#viewer .herbbox").count()))
         pg.click("#areachk")
         expect("照片框：取消勾選，紅框和綠框都消失", pg.evaluate("[...document.querySelectorAll('#viewer .recogarea, #viewer .herbbox')].every(e => e.hidden)"))
         pg.click("[data-closeview]")

@@ -11,6 +11,9 @@ python3 gen_images.py .
 iverilog -g2005 -o ff.vvp tb_flower_feat.v axil_bfm.v flower_feat_v2_ref.v $R/flower_feat.v 2>/dev/null
 vvp -n ff.vvp | grep -E "clk/pixel|TB_ERRORS"
 python3 check_flower_feat.py | tail -1
+echo "== flower_feat memory accesses per image (docs/PPA.md)"
+iverilog -g2005 -o mc.vvp tb_memcount.v axil_bfm.v $R/flower_feat.v
+vvp -n mc.vvp | grep -vE "finish"
 echo "== RISC-V + mailbox + led_irq_ctrl (firmware built with -DSIM)"
 make -s -C ../riscv sim >/dev/null
 iverilog -g2005 -o rv.vvp tb_rv_system.v axil_bfm.v $R/rv_subsys.v $R/picorv32.v ../riscv/sim/rv_fw_ram.v $R/mailbox.v $R/led_irq_ctrl.v

@@ -143,6 +143,7 @@ button.small { font-size:12px; padding:2px 8px; margin-left:8px; vertical-align:
 /* v3.6.2: the square the recognizer looks at (model.CENTER) on the live camera and on camera photos */
 .recogarea { position:absolute; border:2px solid #e03131; box-shadow:0 0 0 1px rgba(255,255,255,.6); pointer-events:none; box-sizing:border-box; }
 .recogarea[hidden] { display:none; }
+.camboxes { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
 .recogarea span { position:absolute; right:0; bottom:0; background:#e03131; color:#fff; font-size:11px; line-height:1.5; padding:1px 5px; }
 .areawrap { position:relative; display:inline-block; max-width:100%; line-height:0; } .areawrap img { max-width:100%; display:block; }
 
@@ -172,3 +173,22 @@ button.small { font-size:12px; padding:2px 8px; margin-left:8px; vertical-align:
 .fillcol { display:flex; flex-direction:column; min-height:0; }
 .fillcol > .card { flex:none; } .fillcol > .fillcard { flex:1; min-height:0; }
 @media (max-width:900px) { .fillside > .treecard { overflow:visible; } }
+
+/* v3.7.3: 遠端拍訓練照片 fills the window; 最近拍的 takes the rest of the right card */
+.colfit { align-items:stretch; }
+.colfit > #colcam { overflow:hidden; min-height:0; }
+.colfit #colside { min-height:0; }
+.colfit #colside > * { flex:none; }
+.colfit #colside > #recent { flex:1; min-height:0; display:flex; flex-direction:column; }
+.colfit #recent > * { flex:none; }
+.colfit #recent > .rwrap { flex:1; min-height:0; }
+.colfit #recent .rscroll { max-height:none; }
+/* v3.7.7: latest result photo with herb boxes on the home page */
+.homephoto { margin-top:12px; max-width:min(100%, 320px); cursor:pointer; }
+.camcard .photo.cam { margin-left:auto; margin-right:auto; }
+/* v3.7.8: 問題資料 → 標對了，保留 */
+button.okbtn { background:var(--good); } .st-kept { background:var(--good); color:#fff; }
+/* v3.7.11: 辨識紀錄 → 加入訓練照片 */
+#totrainbox { margin-top:14px; border-top:1px solid var(--line); padding-top:4px; } .ok { color:var(--good); }
+/* v3.7.12: which model made the result */
+.modeltag { color:var(--ink); }

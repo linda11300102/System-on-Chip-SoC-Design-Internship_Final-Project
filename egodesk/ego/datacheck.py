@@ -20,7 +20,8 @@ from . import model, system
 
 FOLDS = 5
 NO_HERB = "找不到藥材"
-ITERS = 300
+ITERS = 2000      # v3.7.29: the trainer's own steps (model.train_momentum, l2 model.TRAIN_L2): the numbers
+                  # are what the trained model gives, not those of a quicker, softer model
 
 
 def run(database, progress=None):
@@ -46,7 +47,7 @@ def run(database, progress=None):
         A = np.concatenate([X[tr], Xf[tr]])
         ya = np.concatenate([y[tr], y[tr]])
         mu, sd = A.mean(0), A.std(0) + 1e-3
-        W, b = model.train_softmax((A - mu) / sd, ya, len(classes), iters=ITERS)
+        W, b = model.train_momentum(((A - mu) / sd).astype(np.float32), ya, len(classes), ITERS)
         P[te] = model.softmax(((X[te] - mu) / sd) @ W + b)
         if progress:
             progress(k + 1, FOLDS)
@@ -63,6 +64,7 @@ def run(database, progress=None):
         p = np.mean(out[path], axis=0)
         k = int(p.argmax())
         rows.append((os.path.basename(path), classes[k], float(p[k]), float(p[classes.index(lab)])))
-    database.save_diagnosis(rows, "交叉驗證 %d 類" % len(classes))
-    return {"photos": len(rows), "classes": classes,
-            "suspects": sum(1 for r in rows if r[3] < 0.5), "time": time.strftime("%Y-%m-%d %H:%M:%S")}
+    saved = database.save_diagnosis(rows, "交叉驗證 %d 類" % len(classes))
+    sus, kept = saved if saved else (sum(1 for r in rows if r[3] < 0.5), 0)     # a database without the views
+    return {"photos": len(rows), "classes": classes, "suspects": sus, "kept": kept,   # v3.7.8: = the 問題資料 list
+            "time": time.strftime("%Y-%m-%d %H:%M:%S")}

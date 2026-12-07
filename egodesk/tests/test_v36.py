@@ -140,6 +140,7 @@ def test_training_skips_herb_photos_without_a_herb_and_learns_brighter_and_darke
             save("其他", photo(light=float(rng.uniform(0.6, 1.1))), "cam_20261121_12%02d00_000_c_%02d.jpg" % (i, i))
         for i in range(3):                                    # herb photos where the herb cannot be seen
             save("西洋參", photo(light=0.9), "cam_20261121_13%02d00_000_d_%02d.jpg" % (i, i))
+        model.TRAIN_AUG = True        # v3.7.29: off by default; this test is about the augmentation itself
         job = model.TrainJob(sources=list(model.SOURCES), classes=["西洋參", "黨參", "其他"], epochs=300)
         job.run()
         info = model.load_info(job.slot)
@@ -178,6 +179,7 @@ def test_augmented_rows_never_come_from_validation_photos():
             seen["out"] = out
             return out
         model.build_features = spy
+        model.TRAIN_AUG = True        # v3.7.29: off by default; this test is about the augmentation itself
         job = model.TrainJob(sources=list(model.SOURCES), classes=["西洋參", "黨參"], epochs=50)
         job.run()
         X, Xf, keep, Xa, keep_a = seen["out"]

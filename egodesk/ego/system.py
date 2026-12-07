@@ -88,7 +88,24 @@ DEFAULTS = {"font": "", "font_scale": 1.0, "theme": "dark", "video_rate": 3, "vo
             "camera_exposure": 83,
             # v3.5.4: with a fixed exposure the gain must be fixed too (the camera's auto mode
             # had left it at 192 = 3x too bright). 64 = the camera's own default.
-            "camera_gain": 64}
+            "camera_gain": 64,
+            # v3.7.15: the board's own time zone is UTC (8 hours behind Taiwan). EgoDesk uses this one for
+            # every time it shows or stores. POSIX form: needs no tzdata. "CST-8" = UTC+8, no summer time
+            # (Taiwan). "" = leave the board's own setting.
+            "timezone": "CST-8"}
+
+
+def apply_timezone(cfg):
+    """v3.7.15: use cfg["timezone"] for time.localtime / strftime and SQLite 'localtime' in this process.
+    Only plain POSIX TZ text is taken (letters, digits, + - : , . / <>); anything else is ignored."""
+    import re
+    tz = cfg.get("timezone", "")
+    if not isinstance(tz, str) or not tz or len(tz) > 64 or not re.fullmatch(r"[A-Za-z0-9+\-:,./<>_]+", tz):
+        return False
+    os.environ["TZ"] = tz
+    if hasattr(time, "tzset"):          # not on Windows
+        time.tzset()
+    return True
 
 
 class Config(dict):

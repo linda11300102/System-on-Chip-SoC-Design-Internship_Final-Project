@@ -34,6 +34,7 @@ class UI:
     def __init__(self):
         system.init_folders()
         self.cfg = system.Config()
+        system.apply_timezone(self.cfg)      # v3.7.15: Taiwan time, not the board's UTC
         self.fb = hw.FrameBuffer()
         self.console = hw.Console()
         self.touch = hw.Touch(system.CAL_FILE)

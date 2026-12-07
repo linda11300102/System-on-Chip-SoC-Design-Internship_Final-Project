@@ -73,26 +73,44 @@ CREATE TABLE IF NOT EXISTS models (
 CREATE TABLE IF NOT EXISTS status (
   time TEXT, ts REAL, cpu_temp REAL, mem_pct REAL, usb_pct REAL, sd_pct REAL, riscv_hb INTEGER);
 CREATE INDEX IF NOT EXISTS status_ts ON status(ts);
+CREATE TABLE IF NOT EXISTS to_training (
+  result_key TEXT, label TEXT, name TEXT, time TEXT, who TEXT, PRIMARY KEY (result_key, label));
+CREATE TABLE IF NOT EXISTS reviewed (
+  name TEXT PRIMARY KEY, label TEXT, time TEXT, who TEXT);
 CREATE TABLE IF NOT EXISTS actions (
   id INTEGER PRIMARY KEY, time TEXT, who TEXT, op TEXT, target TEXT, n INTEGER, detail TEXT);
 CREATE VIEW IF NOT EXISTS batches AS
   SELECT batch, label, folder, gen, MIN(time) AS start, MAX(time) AS stop, COUNT(*) AS photos,
          SUM(state = 'active') AS active, SUM(state = 'disabled') AS disabled,
-         SUM(pred_label IS NOT NULL AND pred_label <> label AND state = 'active') AS wrong,
+         SUM(pred_label IS NOT NULL AND pred_label <> label AND state = 'active'
+             AND NOT EXISTS (SELECT 1 FROM reviewed r WHERE r.name = dataset.name AND r.label = dataset.label)) AS wrong,
          SUM(pred_label IS NOT NULL AND state = 'active') AS checked,
+         SUM(pred_label IS NOT NULL AND pred_label <> label AND state = 'active') AS miss,
          ROUND(AVG(CASE WHEN state = 'active' THEN own_conf END), 3) AS avg_own_conf
   FROM dataset WHERE state <> 'trash' GROUP BY batch;
 CREATE VIEW IF NOT EXISTS suspects AS
   SELECT name, path, label, pred_label, ROUND(pred_conf, 3) AS pred_conf, ROUND(own_conf, 3) AS own_conf,
          batch, gen, time FROM dataset
-  WHERE state = 'active' AND pred_label IS NOT NULL AND (pred_label <> label OR own_conf < 0.5);
+  WHERE state = 'active' AND pred_label IS NOT NULL AND (pred_label <> label OR own_conf < 0.5)
+    AND NOT EXISTS (SELECT 1 FROM reviewed r WHERE r.name = dataset.name AND r.label = dataset.label);
+CREATE VIEW IF NOT EXISTS kept AS
+  SELECT d.name, d.path, d.label, d.pred_label, ROUND(d.pred_conf, 3) AS pred_conf, ROUND(d.own_conf, 3) AS own_conf,
+         d.batch, d.gen, d.time, r.time AS kept_time, r.who AS kept_by
+  FROM reviewed r JOIN dataset d ON d.name = r.name AND d.label = r.label WHERE d.state = 'active';
 CREATE VIEW IF NOT EXISTS recycle_bin AS
   SELECT 'photo' AS kind, name AS key, label AS what, path, time FROM dataset WHERE state = 'trash'
   UNION ALL SELECT 'result', CAST(id AS TEXT), label, jpg, time FROM results WHERE state = 'trash'
   UNION ALL SELECT 'video', name, top_label, file, time FROM videos WHERE state = 'trash'
   UNION ALL SELECT 'model', slot, '第 ' || gen || ' 代', npz, time FROM models WHERE state = 'trash';
 """
-VIEWS = ("batches", "suspects", "recycle_bin")
+VIEWS = ("batches", "suspects", "kept", "recycle_bin")
+# v3.7.11: to_training = 辨識紀錄 photos copied into the training photos (「加入訓練照片」): which result,
+# which class, the new photo's name. Also not one of TABLES (kept when the index is rebuilt).
+KEPT_COL = ("EXISTS (SELECT 1 FROM reviewed r WHERE r.name = dataset.name AND r.label = dataset.label) AS kept")
+# v3.7.8: reviewed = photos the person checked in 問題資料 and kept (「標對了，保留」): no longer listed as
+# suspects (suspects, batches.wrong) while their label stays the same; batches.miss still counts them
+# (交叉驗證 = what the model gets wrong). Not one of TABLES: a person's decision, kept when the index
+# tables are rebuilt from the files.
 TABLES = ("results", "objects", "videos", "video_frames", "dataset", "models")
 
 EXAMPLES = [
@@ -196,6 +214,8 @@ class DB:
                 for t in TABLES + ("actions",):
                     self.con.execute("DROP TABLE IF EXISTS %s" % t)  # index tables: rebuilt from the files
                 self.con.execute("PRAGMA user_version = %d" % SCHEMA_VER)
+            for v in VIEWS:                   # views are recreated every start: a newer definition takes effect
+                self.con.execute("DROP VIEW IF EXISTS %s" % v)
             self.con.executescript(SCHEMA)
             self.con.execute("PRAGMA journal_mode=WAL")
             self.con.commit()
@@ -571,7 +591,7 @@ class DB:
 
     def act(self, kind, op, keys=(), batch=None, to=None, who="網頁"):
         """The one place that changes data. kind: photo | result | video | model.
-        ops: disable, enable (photo, model) / relabel (photo) / trash, restore, purge (all).
+        ops: disable, enable (photo, model) / relabel, keep, unkeep (photo) / trash, restore, purge (all).
         Returns how many items were changed. Everything is checked against the files first."""
         self.ensure_fresh()
         keys = [str(k) for k in (keys or [])]
@@ -588,6 +608,21 @@ class DB:
             rows = self._rows("SELECT * FROM models WHERE slot IN (%s)" % ",".join("?" * len(keys)), keys)
         else:
             raise ValueError("不支援的資料種類")
+        if kind == "photo" and op in ("keep", "unkeep"):     # v3.7.8: 標對了，保留 / 取消保留 (no file moves)
+            now = _now()
+            with self.lock:
+                if op == "keep":
+                    act = [r for r in rows if r["state"] == "active"]
+                    self.con.executemany("INSERT OR REPLACE INTO reviewed (name, label, time, who) VALUES (?, ?, ?, ?)",
+                                         [(r["name"], r["label"], now, who) for r in act])
+                else:
+                    act = [r for r in rows if self.con.execute("SELECT 1 FROM reviewed WHERE name = ?",
+                                                               (r["name"],)).fetchone()]
+                    self.con.executemany("DELETE FROM reviewed WHERE name = ?", [(r["name"],) for r in act])
+                self.con.commit()
+            target = "、".join(keys[:3]) + ("…" if len(keys) > 3 else "")
+            self.log("保留訓練照片（標對了）" if op == "keep" else "取消保留訓練照片", target, len(act), "", who)
+            return len(act)
         if op == "relabel" and (kind != "photo" or to not in system.CLASS_DIRS):
             raise ValueError("沒有這個類別：%s" % to)
         ok = {"photo": ("disable", "enable", "relabel", "trash", "restore", "purge"),
@@ -610,6 +645,9 @@ class DB:
                 system.restore_from_trash(files)
             elif op == "purge" and st == "trash":
                 system.purge(files)
+                if kind == "photo":
+                    with self.lock:
+                        self.con.execute("DELETE FROM reviewed WHERE name = ?", (r["name"],))
             elif op == "disable" and st == "active":
                 for f in files:
                     self._move(f, os.path.join(os.path.dirname(f), "_disabled"))
@@ -622,6 +660,7 @@ class DB:
                 with self.lock:
                     self.con.execute("UPDATE dataset SET pred_label = NULL, pred_conf = NULL, own_conf = NULL "
                                      "WHERE name = ?", (r["name"],))
+                    self.con.execute("DELETE FROM reviewed WHERE name = ?", (r["name"],))
             else:
                 continue
             n += 1
@@ -634,15 +673,33 @@ class DB:
         self.log("%s%s" % (names[op], kinds[kind]), target, n, ("→ " + to) if to else "", who)
         return n
 
+    def added_to_training(self, result_key):
+        """v3.7.11: [{label, name, state}] training photos made from this result that still exist"""
+        with self.lock:
+            rows = self.con.execute(
+                "SELECT t.label, t.name, d.state FROM to_training t JOIN dataset d ON d.name = t.name "
+                "WHERE t.result_key = ? AND d.state <> 'trash' ORDER BY t.time", (result_key,)).fetchall()
+        return [{"label": r[0], "name": r[1], "state": r[2]} for r in rows]
+
+    def note_added_to_training(self, result_key, label, name, who="網頁"):
+        with self.lock:
+            self.con.execute("INSERT OR REPLACE INTO to_training (result_key, label, name, time, who) VALUES (?, ?, ?, ?, ?)",
+                             (result_key, label, name, _now(), who))
+            self.con.commit()
+
     def save_diagnosis(self, rows, what):
+        """returns (suspects, kept): what 問題資料 lists, and the photos kept by a person (v3.7.8)"""
         now = _now()
         with self.lock:
             self.con.execute("UPDATE dataset SET pred_label = NULL, pred_conf = NULL, own_conf = NULL")
             self.con.executemany("UPDATE dataset SET pred_label = ?, pred_conf = ?, own_conf = ?, diag_time = ? "
                                  "WHERE name = ?", [(p, c, o, now, n) for n, p, c, o in rows])
             self.con.commit()
-        self.log("資料診斷", what, len(rows), "可疑 %d 張" % sum(1 for _, p, c, o in rows if o is not None and o < 0.5),
-                 "系統")
+            sus = self.con.execute("SELECT COUNT(*) FROM suspects").fetchone()[0]
+            kept = self.con.execute("SELECT COUNT(*) FROM kept WHERE pred_label IS NOT NULL AND "
+                                    "(pred_label <> label OR own_conf < 0.5)").fetchone()[0]
+        self.log("資料診斷", what, len(rows), "可疑 %d 張" % sus + ("（另有 %d 張已保留）" % kept if kept else ""), "系統")
+        return sus, kept
 
     # ------------------------------------------------------------ reads
     def query(self, sql, args=()):

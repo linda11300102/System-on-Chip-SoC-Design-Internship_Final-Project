@@ -1,23 +1,98 @@
 # EGO-XZ7 中藥材辨識系統
 
-在 EGO-XZ7（Xilinx Zynq-7020）上，用 **FPGA 硬體加速器** 計算影像特徵，辨識 7 類中藥材：紅參、黨參、西洋參、丹參、玫瑰花、月季花、其他（空白或非藥材）。
+在 EGO-XZ7（Xilinx Zynq-7020）上，用**自己寫的 FPGA 硬體加速器**計算影像特徵，辨識白紙上的 7 類中藥材：紅參、黨參、西洋參、丹參、玫瑰花、月季花、其他（空白或非藥材）。結果顯示在板子的觸控螢幕、網頁與筆電的 MQTT dashboard。
 
-- **硬體（PL）**：自己寫的 Verilog IP
-  - `flower_feat`：AXI4-Lite slave＋AXI-Stream，236 個特徵計數器＋找框投影，由 AXI DMA 從 DDR 餵資料。
-  - `mailbox`：ARM 與 RISC-V 互傳訊息。
-  - `led_irq_ctrl`：按鈕中斷與 LED。
-  - `rv_subsys`：PicoRV32 RISC-V，經 AXI4-Lite master 控制 LED 與 mailbox。
+**組員**：我、Claude（AI，分工見 [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md)）、我家那隻
+
+## 展示影片
+
+<!-- 精華版：在 GitHub 網頁編輯這個檔案時，把 成果/精華.mp4 拖到這一行，換成 GitHub 產生的影片連結 -->
+
+完整影片分 8 段，放在 [成果/](成果/)：
+
+| 段 | 內容 | 白板項目 |
+|---|---|---|
+| [01](成果/01_片頭.mp4) | 板子、攝影機、螢幕、接線 | 題目 |
+| [02](成果/02_Linux開機與驅動.mp4) | U-Boot → kernel → Ubuntu、ifconfig、insmod／lsmod／rmmod | ③ Driver |
+| [03](成果/03_硬體設計與模擬.mp4) | Block Design、RTL、testbench 全過、Utilization／Timing | ①②④⑤ |
+| [04](成果/04_AXI與驅動實測.mp4) | fftest（CPU vs DMA）、mboxtest、ledirqtest | ①③ |
+| [05](成果/05_觸控螢幕辨識.mp4) | 觸控螢幕拍照辨識，混放多塊藥材 | 功能 |
+| [06](成果/06_網頁與MQTT.mp4) | 網頁、影片辨識、筆電 MQTT 遠端 | 功能、介面 |
+| [07](成果/07_訓練與驗收.mp4) | 訓練、重新診斷、驗收 SQL | ⑤ 驗證 |
+| [08](成果/08_PPA與驗證.mp4) | PPA 與期待 vs 量測 | ④⑤ |
+
+影片沒有聲音，說明都在畫面字幕裡。
+
+## 系統架構
+
+```mermaid
+flowchart TB
+    subgraph PS["ARM（PS）"]
+        direction LR
+        CAM["USB 攝影機"] --> APP["EgoDesk<br/>辨識、網頁、MQTT"] --> DRV["Linux 驅動"]
+    end
+    subgraph PL["FPGA（PL，50 MHz）"]
+        direction LR
+        RV["PicoRV32 RISC-V<br/>AXI4-Lite master"] --> SMC["AXI SmartConnect"]
+        SMC --> FF["flower_feat<br/>特徵加速器"]
+        SMC --> DMA["AXI DMA"]
+        SMC --> MB["mailbox"]
+        SMC --> LED["led_irq_ctrl<br/>按鈕、LED"]
+        DMA -- "AXI-Stream" --> FF
+    end
+    DDR[("DDR3")] -- "HP0" --> DMA
+    DRV -- "M_AXI_GP0" --> SMC
+    PL -. "4 條中斷" .-> DRV
+```
+
 - **Linux**：自己編的 U-Boot 2026.01、kernel 6.18.0-ego（linux-xlnx `xilinx-v2026.1`），根目錄是 Ubuntu 26.04 armhf（離線安裝到 USB 隨身碟）。
-- **驅動**：`flower_feat.ko`（字元裝置、ISR、DMA）、`egombox.ko`、`ledirq.ko`，以及對應的使用者程式。
-- **EgoDesk**：觸控螢幕桌面、網頁（`http://<板子>:8080`）與 MQTT 遠端操作（筆電 dashboard），功能包括拍照辨識、訓練資料、模型訓練、資料管理、回收桶。
+- **EgoDesk**：觸控螢幕桌面、網頁（`http://<板子>:8080`）與 MQTT 遠端操作，功能包括拍照與影片辨識、訓練資料、模型訓練、資料管理、回收桶。
+
+詳細的架構、FSM、流程圖在 [docs/DESIGN.md](docs/DESIGN.md)。
+
+## 白板要求對照
+
+| 要求 | 在哪裡 |
+|---|---|
+| 1. 作業的 GitHub MD | 作業 repo：（填上網址） |
+| ① AXI wrapper：Slave | [rtl/flower_feat.v](rtl/flower_feat.v)（AXI4-Lite＋AXI-Stream）、[rtl/mailbox.v](rtl/mailbox.v)、[rtl/led_irq_ctrl.v](rtl/led_irq_ctrl.v) |
+| ① AXI wrapper：Master | [rtl/rv_subsys.v](rtl/rv_subsys.v)（PicoRV32 經 AXI4-Lite master 控制 LED 與 mailbox） |
+| ② RTL modules | [rtl/](rtl/)、Block Design [vivado/design_1_bd.tcl](vivado/design_1_bd.tcl) |
+| ③ Driver（Linux） | [driver/](driver/)：`flower_feat.ko`（DMA、ISR）、`egombox.ko`、`ledirq.ko` 與測試程式 |
+| ④ Bonus：PPA | [docs/PPA.md](docs/PPA.md)（效能、面積、功耗、時序、記憶體存取次數） |
+| ⑤ Specifications | [docs/SPEC.md](docs/SPEC.md)（功能、效能、介面、驗證、限制） |
+| ⑤ Analysis（Breakdown） | [docs/ANALYSIS.md](docs/ANALYSIS.md) |
+| ⑤ 餵給 AI（Bonus） | [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md) |
+| ⑤ Design（架構、FSM、流程圖） | [docs/DESIGN.md](docs/DESIGN.md) |
+| ⑤ Verification（期待 vs 量測） | [docs/VERIFICATION.md](docs/VERIFICATION.md) |
+| ⑤ Code（*.v、*.c、BD） | [rtl/](rtl/)、[driver/](driver/)、[riscv/](riscv/)、[vivado/](vivado/)、[egodesk/](egodesk/) |
+
+## 重點數字
 
 | 項目 | 數值 |
 |---|---|
-| 每張特徵計算 | numpy 64.1 ms → CPU 逐點寫入 PL 4.571 ms → **DMA 2.593 ms** |
+| 每張特徵計算 | numpy 64.1 ms → CPU 逐點寫入 PL 4.571 ms → **DMA 2.593 ms（24.7 倍）** |
 | 面積 | LUT 35,559（66.8%）、FF 11,165（10.5%）、BRAM 3、DSP 0 |
-| 功耗（Vivado 估算） | 晶片 1.779 W，其中 PL 約 0.1 W（flower_feat 0.087 W），細節見 [docs/PPA.md](docs/PPA.md) |
+| 功耗（Vivado 估算） | 晶片 1.779 W，其中 PL 約 0.1 W（flower_feat 0.087 W） |
 | 時序 | 50 MHz，WNS +3.640 ns |
-| 辨識（650 張真實照片，前 80% 訓練、後 20% 測試） | 原本光線與 5 種光線變化：**98.5～100%**（細節與限制見 [docs/辨識準確度.md](docs/辨識準確度.md)） |
+| 記憶體存取 | 每張 DDR 讀 64 KiB（每個像素一次），結果 AXI4-Lite 讀 494 次 |
+| 辨識驗收（板子重新診斷，2026-12-07） | 每類「信心 ≥95% 的照片比例」**96.0～100%**（細節見 [docs/VERIFICATION.md](docs/VERIFICATION.md)） |
+
+限制：只辨識白紙上的藥材，一張最多 8 塊（[docs/SPEC.md](docs/SPEC.md) 第 5 節）。
+
+## 文件
+
+| 文件 | 內容 |
+|---|---|
+| [docs/SPEC.md](docs/SPEC.md) | 規格：功能、效能、位址與暫存器、中斷、驅動與軟體介面、測試、限制 |
+| [docs/ANALYSIS.md](docs/ANALYSIS.md) | 問題拆解、耗時量測、軟硬體切分 |
+| [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md) | 規格與分析交給 AI 的流程、分工、實例 |
+| [docs/DESIGN.md](docs/DESIGN.md) | 架構圖、子模組 I/O、FSM、驅動流程、辨識流程圖 |
+| [docs/VERIFICATION.md](docs/VERIFICATION.md) | 期待 vs 量測 |
+| [docs/PPA.md](docs/PPA.md) | 效能、面積、功耗、時序、記憶體存取次數 |
+| [docs/辨識準確度.md](docs/辨識準確度.md) | 辨識流程、各版修正與量測 |
+| [docs/課程背景.md](docs/課程背景.md) | 結合的三門課 |
+| [egodesk/tests/TEST_REPORT.md](egodesk/tests/TEST_REPORT.md) | 每一版的測試結果 |
 
 這個專題結合了三門課：中醫保健課程（中藥藥性）、非破壞檢測與實習（AI＋Python 影像辨識）、感測元件原理與應用（感測器與 Node-RED、MQTT），說明見 [docs/課程背景.md](docs/課程背景.md)。
 
@@ -116,12 +191,13 @@ Linux 部分在 Linux 或 WSL 上執行（測過的環境：Ubuntu 24.04，套�
 | `driver/` | 三個 Linux 驅動（GPL-2.0）、使用者程式、`install_drivers.sh`、`demo_driver.sh` |
 | `linux/` | kernel config、U-Boot 裝置樹與 config、開機腳本、裝置樹、Ubuntu 離線安裝程式 |
 | `egodesk/` | 板子上的應用程式（Python）、網頁、筆電 dashboard、測試 |
-| `docs/` | PPA、辨識準確度、課程背景 |
+| `docs/` | 規格、分析、AI 流程、設計、驗證、PPA、辨識準確度、課程背景 |
+| `成果/` | 展示影片（8 段）與實拍 |
 
 ## 測試
 
 ```
-sh tb/run_tests.sh                                   # 硬體：led_irq_ctrl、flower_feat（逐位元）、RISC-V 系統
+sh tb/run_tests.sh                                   # 硬體：led_irq_ctrl、flower_feat（逐位元）、RISC-V 系統、記憶體存取次數
 cd egodesk && EGO_FAKE=1 python3 -m pytest -q tests  # 軟體單元測試
 EGO_FAKE=1 python3 tests/attack_web.py               # 網頁攻擊測試
 EGO_FAKE=1 python3 tests/attack_mqtt.py              # MQTT 攻擊測試（需要 mosquitto）

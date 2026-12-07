@@ -34,6 +34,23 @@ FEAT_VER 7 (v3.7): finding the herb also counts "clearly darker than the paper" 
   the light-corrected picture, written to the PL's FG_CFG register; the PL IP is unchanged).
   Pale rose buds were not found at all. The 236 PL features are the same; the box / crop changes,
   so models must be retrained.
+v3.7.4 (same FEAT_VER 7, models keep working): two herbs 1-2 pixels apart in the 128x128 view were one
+  piece (the pieces were joined on the 64x64 grid). bbox.shape_info now also checks the full mask
+  (SPLIT_FRAC); on the 650 photos 17 photos get the herbs they really have, the other 633 give exactly
+  the same 238 values as before. SEG_VER makes the feature cache rebuild once.
+v3.7.14 (SEG_VER 3, same FEAT_VER 7): in an over-bright picture a pale 西洋參 slice / rose bud fell
+  apart into 2-4 pieces; parts with the herb's own pale colour between them stay one piece
+  (bbox._join_coloured). The 600 herb photos of the 650 at their own brightness: no change.
+v3.7.15 (SEG_VER 4): a 西洋參 slice under the display box's lamp is a thin outline round a near-white
+  middle; the outline (colour >= 14) is filled in and the whole slice is one piece (bbox._pale_bodies).
+v3.7.16 (SEG_VER 5): when nothing is found, analyze looks once more with warm pale pixels too
+  (red - blue >= bbox.WARM_C; the paper never has them): a slice whose outline is too pale even for
+  the foreground is found (3 photos of 西洋參 in the display box). What was found before is unchanged.
+v3.7.17 (SEG_VER 6): the pale-body rule (v3.7.15) joins two or more pieces only when the joined body is
+  ellipse-like (bbox._ellipse_fill >= PALE_ELL: one slice 0.97-0.99, two side by side 0.86-0.90), and
+  a dark tip of a slice gets its pale body when the body itself is bright (PALE_BODY).
+v3.7.18 (SEG_VER 7): when such a body is ragged (the outline broken into many bits), it is tried once
+  more with warm pale pixels too (red - blue >= PALE_WARM2); taken only if it is then ellipse-like.
 """
 import json
 import os
@@ -47,12 +64,32 @@ from . import system
 
 FEAT_VER = 7
 N_FEAT = 238
+SEG_VER = 14        # v3.7.4: how pieces are told apart (bbox.shape_info); the feature cache is rebuilt when it changes
+                    # 3 = v3.7.14: parts of one pale herb (coloured gap between them) are not split
+                    # 4 = v3.7.15: a pale slice's outline is filled in: the whole slice is one piece
+                    # 5 = v3.7.16: nothing found -> a second look with warm pale pixels (analyze)
+                    # 6 = v3.7.17: pale bodies: two slices side by side stay two, a slice's dark tip gets its body
+                    # 7 = v3.7.18: a ragged pale body gets a second try with warm pale pixels
+                    # 8 = v3.7.20: the hand is taken out (bbox.hand_mask), a held herb learns only itself
+                    # 9 = v3.7.22: the hand does not take dark herbs (紅參 on the palm); creases are not herbs
+                    # 10 = v3.7.23: the hand in its own shadow is not a herb; a thin held herb stays; the held
+                    #      herb is the piece least like skin in total
+                    # 11 = v3.7.24: shadowed fingers at the view's edge and gaps between fingers are the hand
+                    # 12 = v3.7.25: a thin grey strip along the view's edge is a shadow
+                    # 13 = v3.7.26: the hand does not grow into a much yellower herb (pale 西洋參 on the palm)
+                    # 14 = v3.7.27: a pale-yellow herb joined to shadowed fingers is cut back to itself
+HERB_SC_CAP = 6.0                           # v3.7.23: _herb_in_hand
 MAX_PARTS = 8                               # pieces recognised per photo
 CROP_MARGIN = 0.15                          # paper kept around the herb, each side
 SIZE = 128
+EDGE_STRIP_C = 12                           # v3.7.25: a thin strip along the view's edge with colour <= this is a shadow
+EDGE_STRIP_THIN = 2                         #          thin = gone after this many px of erosion (the edge is outside)
+EDGE_STRIP_LEN = 30                         #          and at least this long (shadows: 36-52 px)
 SPAN = 120                                  # a piece this wide / tall (of 128) is not a herb
 CACHE_FILE = os.path.join(system.DIRS["models"], "feature_cache.npz")
 LIGHT_TARGET = 200.0                        # paper grey after the light correction
+PAPER_SAT = 0.15                            # v3.7.20: paper is greyish: (max - min) / max below this ...
+PAPER_MIN = 0.05                            # ... and at least this part of the view, else the older rule
 AUG_BRIGHT = (0.8, 1.3)                     # training: each photo also this much darker / brighter
 OTHER_LABEL = "其他"                         # the only class that learns whole views (no herb)
 IMG_EXT = (".jpg", ".jpeg", ".png", ".webp", ".bmp")
@@ -108,7 +145,13 @@ def light_gains(img):
     """(gain per channel, paper colour): the paper is the brighter 60 % of the centre view"""
     a = np.asarray(prepare(img), np.float32).reshape(-1, 3)
     mx = a.max(1)
-    paper = np.median(a[mx >= np.percentile(mx, 40)], axis=0)
+    bright = mx >= np.percentile(mx, 40)
+    grey = bright & ((mx - a.min(1)) < PAPER_SAT * np.maximum(mx, 1.0))
+    if grey.sum() >= PAPER_MIN * len(a):
+        # v3.7.20: only the greyish bright pixels: a palm filling half the view is bright too, and taking
+        # it for paper made the whole picture (and the hand) brown. Ordinary photos: unchanged (< 0.4 %)
+        return np.clip(LIGHT_TARGET / np.maximum(np.median(a[grey], axis=0), 1.0), 0.4, 3.0), np.median(a[grey], axis=0)
+    paper = np.median(a[bright], axis=0)
     if paper.max() - paper.min() > 0.5 * max(float(paper.max()), 1.0):   # really saturated (a hand, a cloth
         # covers most of the view), not lamp-tinted paper -> brightness only
         paper = np.full(3, paper.mean(), np.float32)
@@ -136,6 +179,13 @@ def analyze(img):
     """prepared 128x128 image -> counts + projections + bounding box (PL when available)"""
     from . import bbox as _bbox
     a = np.asarray(img, dtype=np.uint8)
+    a0, hand = a, None
+    if _bbox.HAND_ON:                                 # v3.7.20: the hand is painted paper first
+        h = _bbox.hand_mask(a)
+        if h.any():
+            hand = h
+            a = a.copy()
+            a[h] = _bbox.PAPER_RGB
     out = None
     if hw_ready():
         try:
@@ -150,11 +200,69 @@ def analyze(img):
     out["bbox"] = _bbox.find_bbox(out["rows"], out["cols"], out["fg_count"])
     out["shape"] = _bbox.shape_info(a, _bbox.FG_C_TH, _bbox.FG_D_TH) if out["bbox"] is not None else \
         {"pieces": 0, "elong": 1.0, "fill": 0.0, "boxes": [], "parts": [], "lab": None}
+    _herbs_left(out, a)
+    if out["bbox"] is None and _bbox.WARM_C:
+        # v3.7.16: nothing found. Under the display box's lamp a pale 西洋參 slice can be only a thin
+        # yellowish outline that is too pale for the foreground rule (colour >= 40 or darker than 160).
+        # Look once more with warm pale pixels too (red - blue >= WARM_C): the paper (also the box's
+        # bluish paper) never has them. The PL rule and everything found by it stay as they are.
+        r2, c2, n2 = _bbox.projections_warm(a, _bbox.FG_C_TH, _bbox.FG_D_TH)
+        b2 = _bbox.find_bbox(r2, c2, n2)
+        if b2 is not None:
+            sh2 = _bbox.shape_info(a, _bbox.FG_C_TH, _bbox.FG_D_TH, warm=_bbox.WARM_C)
+            sh2["parts"] = [p for p in sh2["parts"] if p["n"] >= _bbox.WARM_MIN]   # a whole slice, not a sliver
+            sh2["boxes"], sh2["pieces"] = [p["box"] for p in sh2["parts"]], len(sh2["parts"])
+            second = {"bbox": b2, "shape": sh2}
+            _herbs_left(second, a)
+            if second["bbox"] is not None:          # the box of the herbs that are left
+                bx = sh2["boxes"]
+                second["bbox"] = (min(b[0] for b in bx), min(b[1] for b in bx), max(b[2] for b in bx), max(b[3] for b in bx))
+            if second["bbox"] is not None:
+                out.update(second)
+                out["rows"], out["cols"], out["fg_count"] = r2, c2, n2
+                out["warm"] = True
+    if hand is not None:
+        out["hand"] = hand
+        _bbox.drop_hand_bits(a0, hand, out["shape"])
+        sh = out["shape"]
+        if not sh["parts"]:
+            out["bbox"] = None
+        elif out["bbox"] is not None:
+            bx = sh["boxes"]
+            out["bbox"] = (min(b[0] for b in bx), min(b[1] for b in bx), max(b[2] for b in bx), max(b[3] for b in bx))
+    return out
+
+
+def _grey_edge_strip(a, sh, p):
+    """v3.7.25: a thin grey strip along the edge of the view is a shadow on the paper (the box's edge,
+    a hand just outside the view), not a herb: 4 px tall, colour 6-7 (the herbs: 20 and up)"""
+    from . import bbox as _bbox
+    if a is None or sh.get("cells") is None or not _bbox._at_edge(p["box"]):
+        return False
+    b = p["box"]
+    if max(b[2] - b[0], b[3] - b[1]) + 1 < EDGE_STRIP_LEN:
+        return False                              # a bud just inside the edge is short (8-25 px), a shadow long
+    m = np.repeat(np.repeat(sh["cells"][p["id"]], 2, 0), 2, 1)
+    if not m.any():
+        return False
+    t = EDGE_STRIP_THIN
+    mm = m.copy()
+    mm[:t], mm[-t:], mm[:, :t], mm[:, -t:] = False, False, False, False
+    if int((~_bbox._grow(~mm, t)).sum()) >= _bbox.HAND_THIN_MIN:
+        return False
+    px = a[m].astype(np.int16)
+    return float(np.median(px.max(axis=1) - px.min(axis=1))) <= EDGE_STRIP_C
+
+
+def _herbs_left(out, a=None):
+    """drop crumbs and view-wide stripes from out["shape"]; out["bbox"] = None when no herb is left
+    v3.7.25: and thin grey strips along the view's edge (a shadow), when the view `a` is given"""
     sh = out["shape"]
     if out["bbox"] is not None and not sh["parts"]:
         out["bbox"] = None                        # v3.6: only crumbs (pieces < MIN_PIECE) = no herb
     if sh["parts"]:
-        span = [p for p in sh["parts"] if p["box"][2] - p["box"][0] + 1 >= SPAN or p["box"][3] - p["box"][1] + 1 >= SPAN]
+        span = [p for p in sh["parts"] if p["box"][2] - p["box"][0] + 1 >= SPAN or p["box"][3] - p["box"][1] + 1 >= SPAN
+                or (EDGE_STRIP_C and _grey_edge_strip(a, sh, p))]
         if span:                                  # v3.6: across the whole view = stripes / desk edge, not a herb
             sh["parts"] = [p for p in sh["parts"] if p not in span]
             sh["boxes"], sh["pieces"] = [p["box"] for p in sh["parts"]], len(sh["parts"])
@@ -164,7 +272,6 @@ def analyze(img):
             else:                                 # the herbs that are left
                 bx = [p["box"] for p in sh["parts"]]
                 out["bbox"] = (min(b[0] for b in bx), min(b[1] for b in bx), max(b[2] for b in bx), max(b[3] for b in bx))
-    return out
 
 
 def shape_vec(an):
@@ -225,7 +332,7 @@ def piece_crop(img, an, part):
     bx0, by0, bx1, by1 = _square(img, part["box"])
     C = np.asarray(img.crop((bx0, by0, bx1, by1)).resize((SIZE, SIZE), Image.BILINEAR)).copy()
     lab = an["shape"].get("lab")
-    if lab is not None and an["shape"]["pieces"] > 1:
+    if lab is not None and (an["shape"]["pieces"] > 1 or an.get("hand") is not None):
         l, t, sd = prepare_rect(img.size)
         f = sd / float(SIZE)
         u = (np.arange(SIZE) + 0.5) * (bx1 - bx0) / SIZE + bx0           # image x of each column
@@ -233,10 +340,14 @@ def piece_crop(img, an, part):
         gx = np.floor((u - l) / f / 2).astype(int)                       # 64x64 grid cell
         gy = np.floor((v - t) / f / 2).astype(int)
         ok = (gx[None, :] >= 0) & (gx[None, :] < 64) & (gy[:, None] >= 0) & (gy[:, None] < 64)
-        L = np.where(ok, lab[np.clip(gy, 0, 63)[:, None], np.clip(gx, 0, 63)[None, :]], -1)
-        other = (L >= 0) & (L != part["id"])
+        iy, ix = np.clip(gy, 0, 63)[:, None], np.clip(gx, 0, 63)[None, :]
+        L = np.where(ok, lab[iy, ix], -1)
+        other = ((L >= 0) & (L != part["id"])) | (L == -3)                # v3.7.20: -3 = the hand
+        mine = an["shape"].get("cells", {}).get(part["id"])
+        if mine is not None:                     # v3.7.4: a cell shared with another piece, not this one's
+            other |= (L == -2) & ~np.where(ok, mine[iy, ix], False)
         if other.any():
-            paper = C[L < 0]
+            paper = C[L == -1]
             C[other] = np.median(paper, axis=0) if len(paper) else 255
     return Image.fromarray(C)
 
@@ -246,12 +357,17 @@ def part_vec(crop, part, use_hw=None):
     return np.concatenate([base, [np.log(part["elong"]), part["fill"]]]).astype(np.float32)
 
 
-def image_vectors(img, use_hw=None):
+def image_vectors(img, use_hw=None, info=None):
     """(vectors, flipped vectors): one 238-value vector per piece (biggest first, at most
-    MAX_PARTS), or one whole-view vector if no herb is found (e.g. empty paper)"""
+    MAX_PARTS), or one whole-view vector if no herb is found (e.g. empty paper).
+    info (a dict, v3.7.20): gets "hand" (a hand was taken out) and "best" (index of the piece that
+    looks least like skin: the herb in the hand)"""
     img = light_fix(img)[0]
     an = analyze(prepare(img))
     parts = an["shape"]["parts"][:MAX_PARTS]
+    if info is not None:
+        info["hand"] = an.get("hand") is not None
+        info["best"] = _herb_in_hand(prepare(img), an, parts) if info["hand"] and parts else None
     if not parts:
         pr = prepare(img)
         z = np.zeros(2, np.float32)
@@ -263,6 +379,28 @@ def image_vectors(img, use_hw=None):
         out.append(part_vec(c, part, use_hw))
         outf.append(part_vec(c.transpose(Image.FLIP_LEFT_RIGHT), part, use_hw))   # shape is mirror-proof
     return out, outf
+
+
+def _herb_in_hand(view, an, parts):
+    """v3.7.20: of the pieces left after the hand is taken out, the one most like a herb.
+    v3.7.23: how unlike skin, summed over the piece (skin score below 0, each pixel counted up to
+    HERB_SC_CAP), halved for a piece the hand closes in on all sides (HAND_SHADE_RING of its rim on the
+    hand) - before, the biggest piece with a slightly-not-skin colour won, which was often the dark side
+    of a finger next to a held 黨參 stick (stick: score -6, finger: -1)"""
+    from . import bbox as _bbox, skin
+    a = np.asarray(view, dtype=np.uint8)
+    hand = an["hand"]
+    w = np.clip(-skin.score(a), 0, HERB_SC_CAP) * (skin.not_paper(a) & ~hand)
+    best, top = 0, -1.0
+    for i, p in enumerate(parts):
+        m = np.repeat(np.repeat(an["shape"]["cells"][p["id"]], 2, 0), 2, 1) & ~hand
+        v = float(w[m].sum())
+        ring = _bbox._grow(m, 2) & ~m
+        if ring.any() and (ring & hand).sum() >= _bbox.HAND_SHADE_RING * ring.sum():
+            v *= 0.5
+        if v > top:
+            best, top = i, v
+    return best
 
 
 def features(img, use_hw=None):
@@ -404,7 +542,7 @@ def build_features(files, progress=None, with_aug=False):
         if os.path.exists(CACHE_FILE):
             try:
                 z = np.load(CACHE_FILE, allow_pickle=False)
-                if int(z["ver"]) == FEAT_VER:
+                if int(z["ver"]) == FEAT_VER and "seg" in z.files and int(z["seg"]) == SEG_VER:
                     rows = np.split(z["feats"], np.cumsum(z["lens"])[:-1])
                     for k, f in zip(z["keys"], rows):
                         cache[str(k)] = f
@@ -422,7 +560,11 @@ def build_features(files, progress=None, with_aug=False):
             if rows is None:
                 try:
                     img = load_image(path)
-                    v, vf = image_vectors(img)
+                    info = {}
+                    v, vf = image_vectors(img, info=info)
+                    if info.get("best") is not None and label != OTHER_LABEL:
+                        b = info["best"]                     # v3.7.20: a herb in a hand: only the herb is
+                        v, vf = [v[b]], [vf[b]]              # learnt, not the bits of the hand left over
                     rows = np.stack(v + vf)                  # first half: pieces, second: flipped
                     cache[key] = rows
                     added = True
@@ -440,7 +582,14 @@ def build_features(files, progress=None, with_aug=False):
                     if arows is None:
                         try:
                             img = load_image(path) if img is None else img
-                            arows = np.stack([r for f in AUG_BRIGHT for r in image_vectors(brighter(img, f))[0]])
+                            arows = []
+                            for f in AUG_BRIGHT:
+                                info = {}
+                                va = image_vectors(brighter(img, f), info=info)[0]
+                                if info.get("best") is not None and label != OTHER_LABEL:
+                                    va = [va[info["best"]]]
+                                arows += va
+                            arows = np.stack(arows)
                             cache[akey] = arows
                             added = True
                         except Exception:
@@ -456,7 +605,7 @@ def build_features(files, progress=None, with_aug=False):
             keys = list(alive)
             system.makedirs(system.DIRS["models"])
             tmp = CACHE_FILE + ".tmp.npz"
-            np.savez(tmp, ver=FEAT_VER, keys=np.array(keys), lens=np.array([len(alive[k]) for k in keys]),
+            np.savez(tmp, ver=FEAT_VER, seg=SEG_VER, keys=np.array(keys), lens=np.array([len(alive[k]) for k in keys]),
                      feats=np.concatenate([alive[k] for k in keys]))
             os.replace(tmp, CACHE_FILE)
             system.own(CACHE_FILE)
@@ -522,6 +671,35 @@ def load_params(slot):
     return {k: z[k] for k in ("W", "b", "mu", "sd")}, [str(c) for c in z["classes"]]
 
 
+# v3.7.29: the acceptance rule is "every photo's own confidence >= 95%". On the user's 1605 photos (5-fold, the
+# same as 重新診斷): l2 1e-3 + brightness augmentation gave 72-95% of the photos of a class >= 0.95; l2 1e-5,
+# no augmentation, 2000 epochs gives 95.1-98.7% with the same or better 判對率 (98.3-100%). The display box is
+# lit the same every time, so the darker / brighter copies of v3.6 only blurred 西洋參 and 黨參.
+TRAIN_L2 = 1e-5
+TRAIN_AUG = False
+
+
+def train_momentum(A, ya, k, epochs, lr=0.3, l2=None, sw=None):
+    """the trainer's own steps (TrainJob) without the history: for 重新診斷, so its numbers are the model's"""
+    l2 = TRAIN_L2 if l2 is None else l2
+    n = len(ya)
+    Y = np.eye(k, dtype=np.float32)[ya]
+    if sw is None:
+        cw = n / (k * np.maximum(np.bincount(ya, minlength=k), 1))
+        sw = cw[ya][:, None].astype(np.float32)
+    W = np.zeros((A.shape[1], k), np.float32)
+    b = np.zeros(k, np.float32)
+    vW, vb = np.zeros_like(W), np.zeros_like(b)
+    for _ in range(int(epochs)):
+        p = softmax(A @ W + b)
+        g = (p - Y) * sw / n
+        vW = 0.9 * vW - lr * (A.T @ g + l2 * W)
+        vb = 0.9 * vb - lr * g.sum(0)
+        W += vW
+        b += vb
+    return W, b
+
+
 # ------------------------------------------------------------------ iterative training (visible epochs)
 class TrainJob:
     """
@@ -542,10 +720,10 @@ class TrainJob:
             slot = time.strftime("model_%Y%m%d_%H%M%S_") + "%04d" % (int(time.time() * 1e4) % 10000)
         return slot
 
-    def __init__(self, sources, classes, epochs, slot=None, resume=None, lr=0.3, l2=1e-3, report=10):
+    def __init__(self, sources, classes, epochs, slot=None, resume=None, lr=0.3, l2=None, report=10):
         self.sources = [s for s in SOURCES if s in sources]
         self.classes_req = [c for c in system.CLASS_DIRS if c in classes]
-        self.epochs, self.lr, self.l2, self.report = int(epochs), lr, l2, report
+        self.epochs, self.lr, self.l2, self.report = int(epochs), lr, (TRAIN_L2 if l2 is None else l2), report
         self.resume = resume
         self.slot = slot or resume or self._new_slot()
         self.stage, self.i, self.n = "準備", 0, 1
@@ -573,7 +751,8 @@ class TrainJob:
         if len(classes) < 2:
             raise RuntimeError("至少要 2 個類別、每類 5 張以上（請到「資料集」分頁調整）")
         files = [(l, p) for l, p in files if l in classes]
-        X, Xf, keep, Xa, keep_a = build_features(files, lambda i, n: self._prog("特徵", i, n), with_aug=True)
+        X, Xf, keep, Xa, keep_a = build_features(files, lambda i, n: self._prog("特徵", i, n), with_aug=True) \
+            if TRAIN_AUG else build_features(files, lambda i, n: self._prog("特徵", i, n)) + (np.zeros((0, N_FEAT), np.float32), [])
         ok = herb_rows(X, keep)                            # v3.6: herb photos without a herb are not learnt
         self.no_herb = sorted({p for (l, p), g in zip(keep, ok) if not g})
         X, Xf, keep = X[ok], Xf[ok], [k for k, g in zip(keep, ok) if g]
@@ -643,7 +822,7 @@ class TrainJob:
             "counts": {c: counts.get(c, 0) for c in classes}, "epochs": int(last[0]),
             "loss": last[1], "train_acc": last[2], "val_acc": last[3], "per_class": per,
             "confusion": conf.tolist(), "history": self.hist[-200:], "seconds": round(time.time() - t0, 1),
-            "features": int(X.shape[1]), "lr": self.lr, "stopped": self.stop, "feat_ver": FEAT_VER,
+            "features": int(X.shape[1]), "lr": self.lr, "l2": self.l2, "stopped": self.stop, "feat_ver": FEAT_VER,
             "no_herb": len(self.no_herb), "aug_rows": int(atr.sum()),
             "fpga": hw_ready()}
         save_model(self.slot, {"W": W, "b": b, "mu": mu, "sd": sd}, self.info)
@@ -665,6 +844,12 @@ class Recognizer:
     @property
     def name(self):
         return ("模型：" + self.info.get("label", "")) if self.model else self.demo.name
+
+    def model_id(self):
+        """v3.7.12: which model made a result: its slot (model_live = 即時學習) and when it was trained"""
+        if self.model and self.key:
+            return {"model_slot": self.key[0], "model_time": (self.info or {}).get("time")}
+        return {"model_slot": "demo", "model_time": None}
 
     def active_slot(self):
         want = self.cfg.get("model", "")
@@ -730,7 +915,8 @@ class Recognizer:
         extra = {"bbox": an["bbox"], "crop": crop, "size": list(img.size), "found": an["bbox"] is not None, "hw": bool(an.get("hw")),
                  "light": light,
                  "fg_count": an.get("fg_count"), "feat_us": an.get("total_us"), "dma": an.get("mode") == "dma",
-                 "pieces": an["shape"]["pieces"], "shape": {k: round(float(an["shape"][k]), 3) for k in ("elong", "fill")}}
+                 "pieces": an["shape"]["pieces"], "shape": {k: round(float(an["shape"][k]), 3) for k in ("elong", "fill")},
+                 **self.model_id()}
         if not self.model:
             # demo rules: look only inside the box the PL found, compared with the paper
             # brightness of the whole centre square (not the desk / cable at the edges)
@@ -762,6 +948,22 @@ class Recognizer:
                             "box": parts[i]["box"] if parts else an["bbox"],
                             "top": [[c, round(v, 3)] for c, v in top]})
         main = objects[0]                                          # the biggest piece
+        if an.get("hand") is not None and parts:
+            # v3.7.20: a hand was taken out; bits of it the model calls 其他 are not herbs. The result is
+            # the piece least like skin (a held herb is often smaller than what is left of the fingers)
+            keep = [i for i, o in enumerate(objects) if o["label"] != OTHER_LABEL]
+            if keep:
+                b = _herb_in_hand(prepare(img), an, [parts[i] for i in keep])
+                main = objects[keep[b]]                            # the piece least like skin
+                objects = [main] + [objects[i] for i in keep if objects[i] is not main]
+            if HAND_ONE_HERB:
+                # v3.7.30: a hand holds one herb at a time. What is left besides the piece least like skin
+                # is the hand (a finger in shadow, the gap between fingers): in video those were boxed as
+                # 紅參 / 月季花 100% and saved as 「共 2 個」
+                objects = [main]
+                if main.get("box") is not None:
+                    extra["bbox"] = tuple(main["box"])   # the board's own screen draws res["bbox"] (all pieces before)
+            extra["hand"] = True
         summary = {}
         for o in objects:
             summary[o["label"]] = summary.get(o["label"], 0) + 1
@@ -774,6 +976,7 @@ class Recognizer:
 
 # ------------------------------------------------------------------ background trainer shared by the apps
 EPOCH_CHOICES = [100, 300, 600, 1000, 2000]
+HAND_ONE_HERB = True    # v3.7.30: with a hand in view the result is the one held herb only (Recognizer.predict)
 
 
 class Trainer:

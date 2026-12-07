@@ -86,6 +86,9 @@ def _day(v):
     return v if v and re.match(r"^\d{4}-\d{2}-\d{2}$", v) else None
 
 
+VERSION = "3.7.30"        # EgoDesk on the board; the 系統 page shows it next to the web page's own version
+
+
 def system_info(ui=None):
     up = (_read("/proc/uptime", "0") or "0").split()[0]
     mods = []
@@ -101,7 +104,7 @@ def system_info(ui=None):
     info = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "uptime_s": float(up), "kernel": platform.release(),
             "machine": platform.machine(), "python": platform.python_version(), "drivers": mods,
             "devices": {d: os.path.exists("/dev/" + d) for d in ("flower_feat", "egombox", "ledirq")},
-            "flower_feat": ff, "loadavg": (_read("/proc/loadavg", "") or "").split()[:3]}
+            "flower_feat": ff, "loadavg": (_read("/proc/loadavg", "") or "").split()[:3], "version": VERSION}
     if ui is not None:
         try:
             info.update(model=ui.recognizer.name, classes=ui.recognizer.classes(),
@@ -299,6 +302,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._time(body)
             if path == "/api/collect":
                 return self._json({"ok": True, "message": self._collector().act(body), "status": self._collector().status()})
+            if path == "/api/result_to_training":
+                return self._result_to_training(body)
             if path == "/api/upload":
                 from . import collect
                 name = collect.upload(body.get("label"), body.get("b64"))
@@ -329,7 +334,7 @@ class Handler(BaseHTTPRequestHandler):
         if a == "config":
             m = (self.app.ui.cfg.get("mqtt") if self.app.ui else None) or {}
             return self._json({"mqtt_ws": "ws://%s:9001" % m["host"] if m.get("host") else None,
-                               "mqtt_user": m.get("user"), "version": "3.7.2",
+                               "mqtt_user": m.get("user"), "version": VERSION,
                                "classes": list(system.CLASS_DIRS)})
         if a == "state":                                    # shared by every page (header, counts)
             return self._json(self._state())
@@ -347,7 +352,10 @@ class Handler(BaseHTTPRequestHandler):
             today = db.query("SELECT label, COUNT(*) AS n FROM results WHERE state = 'active' AND day = ? AND found = 1"
                              " GROUP BY label ORDER BY n DESC", (time.strftime("%Y-%m-%d"),))
             recent = db.query("SELECT * FROM results WHERE state = 'active' ORDER BY time DESC, id DESC LIMIT 20")
-            return self._json({"last": self._result_row(last) if last else None, "status": st, "today": today,
+            last = self._result_row(last) if last else None
+            if last:
+                last.update(self._model_of(last))                         # v3.7.12: shown on the home page
+            return self._json({"last": last, "status": st, "today": today,
                                "recent": [self._result_row(r) for r in recent], **self._state()})
         if a in ("results", "results.csv"):
             where, args = self._filters(q)
@@ -371,6 +379,9 @@ class Handler(BaseHTTPRequestHandler):
                     out["raw"] = json.load(f)
             except (OSError, ValueError):
                 out["raw"] = None
+            out["added"] = db.added_to_training(r["key"])          # v3.7.11: 加入訓練照片
+            raw = out["raw"] if isinstance(out.get("raw"), dict) else {}
+            out["model_slot"], out["model_time"] = raw.get("model_slot"), raw.get("model_time")   # v3.7.12
             if r["state"] == "active":
                 prev = db.one("SELECT id FROM results WHERE state = 'active' AND (time, id) < (?, ?) "
                               "ORDER BY time DESC, id DESC LIMIT 1", (r["time"], r["id"]))
@@ -406,7 +417,8 @@ class Handler(BaseHTTPRequestHandler):
             info = db.one("SELECT * FROM batches WHERE batch = ?", (p[2],))
             if not info:
                 return self._err("這一批照片已經不存在（可能全部移到回收桶）", 404)
-            rows = db.query("SELECT * FROM dataset WHERE batch = ? AND state <> 'trash' ORDER BY time, name", (p[2],))
+            rows = db.query("SELECT dataset.*, %s FROM dataset WHERE batch = ? AND state <> 'trash' ORDER BY time, name"
+                            % _db.KEPT_COL, (p[2],))
             return self._json({"batch": info, "photos": rows})
         if a == "folders":
             return self._json(self._folders())
@@ -421,8 +433,8 @@ class Handler(BaseHTTPRequestHandler):
             if st not in ("active", "disabled") or p[2] not in system.CLASS_DIRS:
                 return self._err("沒有這個資料夾", 404)
             off = _int(q.get("offset"), 0)
-            rows = db.query("SELECT * FROM dataset WHERE label = ? AND state = ? ORDER BY time DESC, name LIMIT 200 "
-                            "OFFSET ?", (p[2], st, off))
+            rows = db.query("SELECT dataset.*, %s FROM dataset WHERE label = ? AND state = ? ORDER BY time DESC, name "
+                            "LIMIT 200 OFFSET ?" % _db.KEPT_COL, (p[2], st, off))
             total = db.one("SELECT COUNT(*) AS n FROM dataset WHERE label = ? AND state = ?", (p[2], st))["n"]
             batches = db.query("SELECT * FROM batches WHERE label = ? AND %s > 0 ORDER BY start DESC" %
                                ("active" if st == "active" else "disabled"), (p[2],))
@@ -594,6 +606,44 @@ class Handler(BaseHTTPRequestHandler):
                    epoch_choices=model.EPOCH_CHOICES, counts=model.dataset_counts(),
                    active_model=self._active(), last=tr.last)
         return out
+
+    def _result_to_training(self, b):
+        """v3.7.11: 辨識紀錄 →「加入訓練照片」: copy this result's photo into one class's training photos
+        (like a photo taken on 遠端拍訓練照片: prefix res, source 照片, 即時學習 if it is on)"""
+        from . import collect
+        db = self.app.db
+        rid, label = b.get("id"), b.get("label")
+        if not isinstance(rid, int) or isinstance(rid, bool):
+            raise ValueError("辨識紀錄編號不對")
+        if not isinstance(label, str) or label not in system.CLASS_DIRS:
+            raise ValueError("類別不對")
+        r = db.one("SELECT key, state, jpg FROM results WHERE id = ?", (rid,))
+        if not r:
+            return self._err("這筆辨識結果已經不存在（可能已被刪除）", 404)
+        if r["state"] != "active":
+            raise ValueError("回收桶裡的辨識紀錄不能加入訓練照片，先還原")
+        for x in db.added_to_training(r["key"]):
+            if x["label"] == label:
+                raise ValueError("這張已經加入過「%s」的訓練照片（%s）" % (label, x["name"]))
+        home = os.path.realpath(system.HOME)
+        path = os.path.realpath(os.path.join(home, r["jpg"] or ""))
+        if not path.startswith(os.path.join(home, "results") + os.sep) or not path.lower().endswith(".jpg") \
+                or not os.path.isfile(path):
+            raise ValueError("找不到這筆的照片檔")
+        with open(path, "rb") as f:
+            jpeg = f.read(collect.MAX_UPLOAD + 1)
+        if len(jpeg) > collect.MAX_UPLOAD or not jpeg.startswith(b"\xff\xd8"):
+            raise ValueError("這筆的照片檔不是可以用的 JPEG")
+        name = os.path.basename(system.save_training(jpeg, label, "res"))
+        db.ensure_fresh()
+        db.note_added_to_training(r["key"], label, name)
+        db.log("辨識紀錄加入訓練照片", label, 1, "#%d → %s" % (rid, name))
+        msg = "已加入「%s」的訓練照片" % label
+        ui, col = self.app.ui, self.app.collector
+        if ui is not None and col is not None and getattr(ui, "cfg", {}).get("live_learning", True):
+            msg += col._retrain()
+        return self._json({"ok": True, "name": name, "message": msg,
+                           "added": db.added_to_training(r["key"])})
 
     def _train(self, b):
         from . import model
@@ -803,6 +853,17 @@ class Handler(BaseHTTPRequestHandler):
             where.append("found = ?")
             args.append(int(q["found"]))
         return where, args
+
+    def _model_of(self, r):
+        """v3.7.12: model_slot / model_time from the result's .json (results before v3.7.12 have none)"""
+        try:
+            with open(os.path.join(system.HOME, r["json"]), encoding="utf-8") as f:
+                raw = json.load(f)
+        except (OSError, ValueError, TypeError):
+            return {"model_slot": None, "model_time": None}
+        raw = raw if isinstance(raw, dict) else {}
+        txt = lambda v: v if isinstance(v, str) else None
+        return {"model_slot": txt(raw.get("model_slot")), "model_time": txt(raw.get("model_time"))}
 
     def _result_row(self, r):
         out = dict(r)

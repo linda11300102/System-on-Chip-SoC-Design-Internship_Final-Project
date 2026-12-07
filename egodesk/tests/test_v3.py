@@ -2,6 +2,7 @@
 import json, os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import numpy as np
+import pytest
 from ego import bbox, storage, mqtt_link, rv_link
 
 def blob_image(x0=30, y0=40, x1=90, y1=100):
@@ -35,7 +36,10 @@ def test_dark_herb_counts_as_foreground():
     assert bbox.find_bbox(rows, cols, n) == (30, 40, 90, 100)
 
 def test_matches_rtl_testbench_model():
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "tb"))
+    tb = os.path.join(os.path.dirname(__file__), "..", "..", "tb")
+    if not os.path.isfile(os.path.join(tb, "gen_images.py")):
+        pytest.skip("needs tb/gen_images.py from the GitHub repo (not in the sd_step2 package)")
+    sys.path.insert(0, tb)
     from gen_images import IMAGES, proj
     for name, px in IMAGES:
         a = np.array(px, np.uint32).reshape(128, 128)

@@ -18,6 +18,11 @@ from ego.bbox import BoxSmoother
 from ego.ui import Button, fit_text
 
 
+AUTO_GAP = 3.0        # v3.7.29: auto save to 辨識紀錄 at most every 3 s ...
+AUTO_RESET = 3        # ... and again for the same class after 3 frames without a herb
+OTHER = "其他"
+
+
 class VideoRecog(App):
     NAME = "影片辨識"
     ICON = "video"
@@ -38,12 +43,16 @@ class VideoRecog(App):
         self.last_res = None
         self.boxes = BoxSmoother(3)   # v3: average the last 3 boxes so the box does not jitter
         self.box = None
+        self.saved_label = None       # v3.7.29: the stable result last put into 辨識紀錄 (auto save)
+        self.last_save = 0.0
+        self.misses = 0
 
     # ---------------- lifecycle
     def open(self):
         self.mode = "live"
         self.smooth = system.Smoother(int(self.ui.cfg.get("vote", 7)))
         self.stable = None
+        self.saved_label = None
         self.running = True
         self.view.start()
 
@@ -92,6 +101,38 @@ class VideoRecog(App):
         system.save_result(self.view.jpeg, res, "video")
         self.ui.toast("結果已儲存")
 
+    def _auto_save(self, now, jpeg):
+        """v3.7.29: a video result goes into 辨識紀錄 like a photo result (source "video"), by itself: when the
+        stable result (majority of the full vote window, the herb found in this frame) becomes a class other
+        than the one saved last, at most every AUTO_GAP s. Holding the same herb saves it once; taking it
+        away for AUTO_RESET frames and showing it again saves it again."""
+        res = self.last_res
+        if not res or not res.get("found"):
+            self.misses += 1
+            if self.misses >= AUTO_RESET:
+                self.saved_label = None
+            return
+        self.misses = 0
+        s = self.stable
+        if (not s or not jpeg or s["total"] < self.smooth.hist.maxlen or 2 * s["votes"] <= s["total"]
+                or s["label"] == self.saved_label or now - self.last_save < AUTO_GAP
+                or not self.ui.cfg.get("video_autosave", True)):
+            return
+        # v3.7.30: only a frame that itself says what the vote says, saved with its own label, confidence and
+        # top 3 (before: the vote's label over another frame's bars - 「其他 99.9%」 above 「黨參 100%」); and
+        # not a hand alone (其他 with a hand in view: the hand, not a result)
+        if res.get("label") != s["label"]:
+            return
+        if res.get("hand") and s["label"] == OTHER:
+            self.saved_label = s["label"]
+            return
+        out = dict(res, votes="%d/%d" % (s["votes"], s["total"]))
+        try:
+            system.save_result(jpeg, out, "video")
+        except OSError:
+            return
+        self.saved_label, self.last_save = s["label"], now
+
     def show_list(self):
         self.stop_rec()
         self.clips = system.list_videos()[:5]
@@ -126,6 +167,8 @@ class VideoRecog(App):
             self.box = self.boxes.push(self.last_res.get("bbox"))
             r = dict(self.last_res, label=self.stable["label"], conf=self.stable["conf"], bbox=self.box)
             self.ui.remote.publish(r, None, "video")          # at most 2 results / s to the PC
+            if self.mode == "live":
+                self._auto_save(now, jpeg or self.view.jpeg)
             if self.rec:
                 self.rec["wr"].writerow([self.rec["n"], "%.2f" % (now - self.rec["t0"]), self.last_res["label"],
                                          "%.3f" % self.last_res["conf"], self.stable["label"],
