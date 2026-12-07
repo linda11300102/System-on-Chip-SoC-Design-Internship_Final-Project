@@ -21,6 +21,8 @@ PL 的結果和 numpy 版逐位元相同（`fftest` 與 `tb/check_flower_feat.py
 | BRAM | 3 | | |
 | DSP | 0 | | |
 
+![Utilization](../成果/03c_Utilization.png)
+
 ## 功耗（Vivado 估算，Confidence Low）
 
 | 項目 | 功耗 |
@@ -33,6 +35,16 @@ PL 的結果和 numpy 版逐位元相同（`fftest` 與 `tb/check_flower_feat.py
 
 Confidence Low 是因為沒有餵模擬的切換活動（SAIF），Vivado 用預設的切換率估算。
 
+上表是實作時存下的報告（impl_1）。打開 Implemented Design 後在 GUI 重新跑 Report Power，得到 1.781 W（PL 的 I/O 0.004 W），差 0.002 W，是重新估算的小幅變動。
+
+| 實作時的報告（1.779 W） | GUI 重新估算（1.781 W） |
+|---|---|
+| ![Power impl_1](../成果/03e_Power.png) | ![Power GUI](../成果/03e2_Power_GUI重新估算.png) |
+
+各模組功耗：
+
+![各模組功耗](../成果/03e3_Power_各模組.png)
+
 ## 時序
 
 | 項目 | 數值 |
@@ -40,6 +52,12 @@ Confidence Low 是因為沒有餵模擬的切換活動（SAIF），Vivado 用預
 | WNS（setup） | +3.640 ns |
 | WHS（hold） | +0.027 ns |
 | 可達頻率（估算） | 約 61 MHz（20 − 3.640 = 16.36 ns） |
+
+![Timing](../成果/03d_Timing.png)
+
+impl_1 總覽（WNS、功耗、資源一行看完）：
+
+![Design Runs](../成果/03g_DesignRuns.png)
 
 ## 記憶體存取次數（每張 128×128 影像，DMA 路徑）
 

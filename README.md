@@ -2,7 +2,7 @@
 
 在 EGO-XZ7（Xilinx Zynq-7020）上，用**AI寫的 FPGA 硬體加速器**計算影像特徵，辨識白紙上的 7 類中藥材(其中一類為空的)：紅參、黨參、西洋參、丹參、玫瑰花、月季花、其他（空白）。結果顯示在板子的觸控螢幕，也可以從筆電遠端操作：用瀏覽器直接連板子的網頁，或開 MQTT dashboard 經 MQTT 連線，兩者畫面相同。
 
-**組員**：我、Claude（AI）、我家那隻(分工見 [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md))。
+**組員**：我、Claude（AI）、我家那隻(分工見 [分工.md](分工.md))。
 
 ## 展示影片/照片
 
@@ -11,9 +11,9 @@
 
 | 段 | 內容 | 白板項目 |
 |---|---|---|
-| [01](成果/01_板子與接線.jpg) <img width="2837" height="2355" alt="5DBB5761-0CA3-4123-B034-0A6074B13AE1" src="https://github.com/user-attachments/assets/bee044b6-024a-48d9-8809-6dbb1e217fac" />| 照片：板子、攝影機、螢幕、接線 | 題目 |
+| [01](成果/01_板子與接線.jpg) <img width="420" alt="5DBB5761-0CA3-4123-B034-0A6074B13AE1" src="https://github.com/user-attachments/assets/bee044b6-024a-48d9-8809-6dbb1e217fac" />| 照片：板子、攝影機、螢幕、接線 | 題目 |
 | [02](成果/02_Linux開機與驅動.mp4) | U-Boot → kernel → Ubuntu、ifconfig、insmod／lsmod／rmmod | ③ Driver |
-| [03](成果/03_硬體設計與模擬.mp4) | Block Design、RTL、testbench 全過、Utilization／Timing | ①②④⑤ |
+| 03 | 截圖：[Block Design](成果/03a_BlockDesign.png)、[位址表](成果/03b_AddressEditor.png)、[資源用量](成果/03c_Utilization.png)、[時序](成果/03d_Timing.png)、[功耗](成果/03e_Power.png)、[各模組功耗](成果/03e3_Power_各模組.png)、[testbench 全過](成果/03f_testbench全過.png)、[Design Runs](成果/03g_DesignRuns.png) | ①②④⑤ |
 | [04](成果/04_AXI與驅動實測.mp4) | fftest（CPU vs DMA）、mboxtest、ledirqtest | ①③ |
 | [05](成果/05_觸控螢幕辨識.mp4) | 觸控螢幕拍照辨識，混放多塊藥材 | 功能 |
 | [06](成果/06_網頁與MQTT.mp4) | 網頁、影片辨識、筆電 MQTT 遠端 | 功能、介面 |
@@ -46,6 +46,10 @@ flowchart TB
 - **Linux**：自己編的 U-Boot 2026.01、kernel 6.18.0-ego（linux-xlnx `xilinx-v2026.1`），根目錄是 Ubuntu 26.04 armhf（離線安裝到 USB 隨身碟）。
 - **EgoDesk**：觸控螢幕桌面、網頁（`http://<板子>:8080`）與 MQTT 遠端操作，功能包括拍照與影片辨識、訓練資料、模型訓練、資料管理、回收桶。
 
+實際的 Vivado Block Design：
+
+![Vivado Block Design](成果/03a_BlockDesign.png)
+
 詳細的架構、FSM、流程圖在 [docs/DESIGN.md](docs/DESIGN.md)。
 
 ## 白板要求對照
@@ -60,7 +64,7 @@ flowchart TB
 | ④ Bonus：PPA | [docs/PPA.md](docs/PPA.md)（效能、面積、功耗、時序、記憶體存取次數） |
 | ⑤ Specifications | [docs/SPEC.md](docs/SPEC.md)（功能、效能、介面、驗證、限制） |
 | ⑤ Analysis（Breakdown） | [docs/ANALYSIS.md](docs/ANALYSIS.md) |
-| ⑤ 餵給 AI（Bonus） | [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md) |
+| ⑤ 餵給 AI（Bonus） | [分工.md](分工.md) |
 | ⑤ Design（架構、FSM、流程圖） | [docs/DESIGN.md](docs/DESIGN.md) |
 | ⑤ Verification（期待 vs 量測） | [docs/VERIFICATION.md](docs/VERIFICATION.md) |
 | ⑤ Code（*.v、*.c、BD） | [rtl/](rtl/)、[driver/](driver/)、[riscv/](riscv/)、[vivado/](vivado/)、[egodesk/](egodesk/) |
@@ -84,7 +88,7 @@ flowchart TB
 |---|---|
 | [docs/SPEC.md](docs/SPEC.md) | 規格：功能、效能、位址與暫存器、中斷、驅動與軟體介面、測試、限制 |
 | [docs/ANALYSIS.md](docs/ANALYSIS.md) | 問題拆解、耗時量測、軟硬體切分 |
-| [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md) | 規格與分析交給 AI 的流程、分工、實例 |
+| [分工.md](分工.md) | 組員分工、規格與分析交給 AI 的流程 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 架構圖、子模組 I/O、FSM、驅動流程、辨識流程圖 |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | 期待 vs 量測 |
 | [docs/PPA.md](docs/PPA.md) | 效能、面積、功耗、時序、記憶體存取次數 |

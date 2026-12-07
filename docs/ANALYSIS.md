@@ -72,4 +72,4 @@ flowchart TD
 
 ## 6. 給 AI 的輸入
 
-這份分析和 [SPEC.md](SPEC.md) 是交給 Claude 產生、修改程式的主要輸入，過程見 [AI_WORKFLOW.md](AI_WORKFLOW.md)。
+這份分析和 [SPEC.md](SPEC.md) 是交給 Claude 產生、修改程式的主要輸入，過程見 [分工.md](../分工.md)。
