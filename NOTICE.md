@@ -1,6 +1,6 @@
 # 第三方元件與授權
 
-這個 repo 自己寫的部分用 MIT 授權（見 [LICENSE](LICENSE)）。以下是例外，以及 Release 檔案裡包含的第三方程式。
+這個 repo AI寫的部分用 MIT 授權（見 [LICENSE](LICENSE)）。以下是例外，以及 Release 檔案裡包含的第三方程式。
 
 ## repo 裡的第三方檔案
 
