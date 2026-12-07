@@ -21,11 +21,11 @@
 | [03e3](成果/03e3_Power_各模組.png) <img width="420" alt="03e3_Power_各模組" src="成果/03e3_Power_各模組.png" /> | 各模組功耗：flower_feat 0.087 W、rv_subsys 0.004 W、axi_dma 0.004 W | ④ Power |
 | [03f](成果/03f_testbench全過.png) <img width="420" alt="03f_testbench全過" src="成果/03f_testbench全過.png" /> | `sh tb/run_tests.sh` 全部通過：led_irq_ctrl、flower_feat 26/26、記憶體存取次數、RISC-V | ⑤ Verification |
 | [03g](成果/03g_DesignRuns.png) <img width="420" alt="03g_DesignRuns" src="成果/03g_DesignRuns.png" /> | impl_1 總覽：WNS 3.640、功耗 1.779 W、LUT、FF、BRAM、Failed Routes 0 | ④ PPA |
-| [04](成果/04_AXI與驅動實測.mp4) | fftest（CPU vs DMA）、mboxtest、ledirqtest | ①③ |
+| 04 | **AXI 與驅動實測（上板）**<br>截圖：[fftest](成果/04a_fftest.png)（CPU vs DMA）、[mboxtest](成果/04b_mboxtest.png)（RISC-V 心跳）、[ledirqtest](成果/04c_ledirqtest.png)（按鈕中斷計數）<br>影片：[按 BTNC 拍照辨識](成果/04d_按鈕拍照.mp4)（RISC-V → mailbox → ARM，LED1 閃類別次數） | ①③ |
 | 05 影片太大了，請下載| **板子觸控螢幕**<br>拍照辨識：[影片 1](成果/05a_觸控螢幕拍照辨識_1.mp4)（2 分 05 秒）、[影片 2](成果/05b_觸控螢幕拍照辨識_2.mp4)（1 分 52 秒）、[影片 3](成果/05c_觸控螢幕拍照辨識_3.mp4)（42 秒）<br>影片辨識：[影片](成果/05d_觸控螢幕影片辨識.mp4)（1 分 16 秒） | 功能 |
 | 06 | **筆電遠端（MQTT dashboard，與網頁畫面相同）**<br>拍照辨識：[影片](成果/06a_遠端拍照辨識.mp4)<br>影片辨識：[影片](成果/06b_遠端影片辨識.mp4)（結果自動存進辨識紀錄） | 功能、介面 |
 | [07](成果/07_訓練與驗收.mp4) | 訓練、重新診斷、驗收 SQL | ⑤ 驗證 |
-| [08](成果/08_PPA與驗證.mp4) | PPA 與期待 vs 量測 | ④⑤ |
+| 08 | 文件：[docs/PPA.md](docs/PPA.md)（效能、面積、功耗、時序、記憶體存取次數）、[docs/VERIFICATION.md](docs/VERIFICATION.md)（期待 vs 量測） | ④⑤ |
 
 
 ## 系統架構
