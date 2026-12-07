@@ -7,14 +7,11 @@
 ## 展示影片/照片
 
 <!-- 精華版：在 GitHub 網頁編輯這個檔案時，把 成果/精華.mp4 拖到這一行，換成 GitHub 產生的影片連結 -->
-<img width="2837" height="2355" alt="5DBB5761-0CA3-4123-B034-0A6074B13AE1" src="https://github.com/user-attachments/assets/bee044b6-024a-48d9-8809-6dbb1e217fac" />
-![板子、攝影機、螢幕與接線](成果/01_板子與接線.jpg)
-
 完整影片/照片，放在 [成果/](成果/)：
 
 | 段 | 內容 | 白板項目 |
 |---|---|---|
-| [01](成果/01_板子與接線.jpg) | 照片：板子、攝影機、螢幕、接線 | 題目 |
+| [01](成果/01_板子與接線.jpg) <img width="2837" height="2355" alt="5DBB5761-0CA3-4123-B034-0A6074B13AE1" src="https://github.com/user-attachments/assets/bee044b6-024a-48d9-8809-6dbb1e217fac" />| 照片：板子、攝影機、螢幕、接線 | 題目 |
 | [02](成果/02_Linux開機與驅動.mp4) | U-Boot → kernel → Ubuntu、ifconfig、insmod／lsmod／rmmod | ③ Driver |
 | [03](成果/03_硬體設計與模擬.mp4) | Block Design、RTL、testbench 全過、Utilization／Timing | ①②④⑤ |
 | [04](成果/04_AXI與驅動實測.mp4) | fftest（CPU vs DMA）、mboxtest、ledirqtest | ①③ |
