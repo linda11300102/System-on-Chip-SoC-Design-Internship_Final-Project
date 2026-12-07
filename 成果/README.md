@@ -6,7 +6,9 @@
 |---|---|
 | `精華.mp4` | 約 1 分鐘精華版（README 首頁播放） |
 | `01_板子與接線.jpg` | 照片：板子、攝影機、螢幕、接線（README 首頁直接顯示） |
-| `02_Linux開機與驅動.mp4` | U-Boot → kernel → Ubuntu、ifconfig、insmod／lsmod／rmmod |
+| `02a_開機.png` | PuTTY 開機畫面：U-Boot 2026.01 → kernel 6.18.0-ego → Ubuntu 26.04 登入 |
+| `02b_網路.png` | `ifconfig end0`（192.168.10.2/24）、`ping` 筆電 0% loss |
+| `02c_驅動載入卸載.png` | `demo_driver.sh ledirq`：insmod → lsmod → /dev/ledirq → 執行成功 → rmmod → 執行失敗 |
 | `03a_BlockDesign.png` | Vivado Block Design 全圖 |
 | `03b_AddressEditor.png` | 位址表：ARM 與 RISC-V 兩邊看到的位址、DMA 經 HP0 讀 DDR |
 | `03c_Utilization.png` | 資源用量（Implemented）：LUT 35,559（66.84%）、FF 11,165、BRAM 3 |
