@@ -22,7 +22,7 @@
 | [03f](成果/03f_testbench全過.png) <img width="420" alt="03f_testbench全過" src="成果/03f_testbench全過.png" /> | `sh tb/run_tests.sh` 全部通過：led_irq_ctrl、flower_feat 26/26、記憶體存取次數、RISC-V | ⑤ Verification |
 | [03g](成果/03g_DesignRuns.png) <img width="420" alt="03g_DesignRuns" src="成果/03g_DesignRuns.png" /> | impl_1 總覽：WNS 3.640、功耗 1.779 W、LUT、FF、BRAM、Failed Routes 0 | ④ PPA |
 | [04](成果/04_AXI與驅動實測.mp4) | fftest（CPU vs DMA）、mboxtest、ledirqtest | ①③ |
-| 05 | 觸控螢幕拍照辨識：[影片 1](成果/05a_觸控螢幕拍照辨識_1.mp4)（2 分 05 秒）、[影片 2](成果/05b_觸控螢幕拍照辨識_2.mp4)（1 分 52 秒） | 功能 |
+| 05 影片太大了，請下載| 觸控螢幕拍照辨識：[影片 1](成果/05a_觸控螢幕拍照辨識_1.mp4)（2 分 05 秒）、[影片 2](成果/05b_觸控螢幕拍照辨識_2.mp4)（1 分 52 秒） | 功能 |
 | [06](成果/06_網頁與MQTT.mp4) | 網頁、影片辨識、筆電 MQTT 遠端 | 功能、介面 |
 | [07](成果/07_訓練與驗收.mp4) | 訓練、重新診斷、驗收 SQL | ⑤ 驗證 |
 | [08](成果/08_PPA與驗證.mp4) | PPA 與期待 vs 量測 | ④⑤ |
