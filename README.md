@@ -4,7 +4,7 @@
 
 **組員**：我、Claude（AI）、我家那隻(分工見 [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md))。
 
-## 展示影片
+## 展示影片/照片
 
 <!-- 精華版：在 GitHub 網頁編輯這個檔案時，把 成果/精華.mp4 拖到這一行，換成 GitHub 產生的影片連結 -->
 
