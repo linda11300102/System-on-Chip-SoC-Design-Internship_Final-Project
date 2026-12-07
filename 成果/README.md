@@ -17,9 +17,10 @@
 | `03f_testbench全過.png` | `sh tb/run_tests.sh` 全部通過 |
 | `03g_DesignRuns.png` | impl_1 總覽：WNS、功耗、LUT、FF、BRAM、DSP、Failed Routes 0 |
 | `04_AXI與驅動實測.mp4` | fftest（CPU vs DMA）、mboxtest、ledirqtest |
-| `05_觸控螢幕辨識.mp4` | 觸控螢幕拍照辨識 |
+| `05a_觸控螢幕拍照辨識_1.mp4` | 觸控螢幕拍照辨識，影片 1（2 分 05 秒，無音軌） |
+| `05b_觸控螢幕拍照辨識_2.mp4` | 觸控螢幕拍照辨識，影片 2（1 分 52 秒，無音軌） |
 | `06_網頁與MQTT.mp4` | 網頁、影片辨識、筆電 MQTT 遠端 |
 | `07_訓練與驗收.mp4` | 訓練、重新診斷、驗收 SQL |
 | `08_PPA與驗證.mp4` | PPA 與期待 vs 量測 |
 
-每個檔案小於 25 MiB（GitHub 網頁上傳上限）；`精華.mp4` 小於 10 MB；照片建議 2 MB 以內。
+影片用 GitHub Desktop 推上來，每個檔案小於 50 MiB（git 的警告門檻）；`精華.mp4` 小於 10 MB；照片建議 2 MB 以內。
