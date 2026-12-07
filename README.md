@@ -64,7 +64,7 @@ flowchart TB
 
 | 要求 | 在哪裡 |
 |---|---|
-| 1. 作業的 GitHub MD | 作業 repo：（填上網址） |
+| 1. 作業的 GitHub MD | |
 | ① AXI wrapper：Slave | [rtl/flower_feat.v](rtl/flower_feat.v)（AXI4-Lite＋AXI-Stream）、[rtl/mailbox.v](rtl/mailbox.v)、[rtl/led_irq_ctrl.v](rtl/led_irq_ctrl.v) |
 | ① AXI wrapper：Master | [rtl/rv_subsys.v](rtl/rv_subsys.v)（PicoRV32 經 AXI4-Lite master 控制 LED 與 mailbox） |
 | ② RTL modules | [rtl/](rtl/)、Block Design [vivado/design_1_bd.tcl](vivado/design_1_bd.tcl) |
