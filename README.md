@@ -12,7 +12,7 @@
 | 段 | 內容 | 白板項目 |
 |---|---|---|
 | [01](成果/01_板子與接線.jpg) <img width="420" alt="5DBB5761-0CA3-4123-B034-0A6074B13AE1" src="https://github.com/user-attachments/assets/bee044b6-024a-48d9-8809-6dbb1e217fac" />| 照片：板子、攝影機、螢幕、接線 | 題目 |
-| 02 | **Linux 開機與驅動（上板）**<br>截圖：[開機](成果/02a_開機.png)（U-Boot 2026.01 → kernel 6.18 → Ubuntu 登入）、[網路](成果/02b_網路.png)（ifconfig、ping）、[驅動載入與卸載](成果/02c_驅動載入卸載.png)（insmod → lsmod → /dev → 執行 → rmmod → 執行失敗） | ③ Driver |
+| 02 點連結| **Linux 開機與驅動（上板）**<br>截圖：[開機](成果/02a_開機.png)（U-Boot 2026.01 → kernel 6.18 → Ubuntu 登入）、[網路](成果/02b_網路.png)（ifconfig、ping）、[驅動載入與卸載](成果/02c_驅動載入卸載.png)（insmod → lsmod → /dev → 執行 → rmmod → 執行失敗） | ③ Driver |
 | [03a](成果/03a_BlockDesign.png) <img width="420" alt="03a_BlockDesign" src="成果/03a_BlockDesign.png" /> | Vivado Block Design：PS、AXI SmartConnect、flower_feat、AXI DMA、mailbox、led_irq_ctrl、RISC-V | ①②⑤ 架構 |
 | [03b](成果/03b_AddressEditor.png) <img width="420" alt="03b_AddressEditor" src="成果/03b_AddressEditor.png" /> | 位址表：ARM 與 RISC-V 兩邊看到的位址；DMA 經 HP0 讀 DDR | ① ⑤ 介面 |
 | [03c](成果/03c_Utilization.png) <img width="420" alt="03c_Utilization" src="成果/03c_Utilization.png" /> | 資源用量：LUT 35,559（66.84%）、FF 11,165、BRAM 3、DSP 0 | ④ Area |
