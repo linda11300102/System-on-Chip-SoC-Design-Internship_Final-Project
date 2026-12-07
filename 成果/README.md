@@ -29,5 +29,3 @@
 | `06a_遠端拍照辨識.mp4` | 筆電 MQTT dashboard：遠端拍照辨識 |
 | `06b_遠端影片辨識.mp4` | 筆電 MQTT dashboard：影片辨識，結果自動存進辨識紀錄 |
 | `07_訓練與驗收.mp4` | 訓練、重新診斷、驗收 SQL |
-
-影片用 GitHub Desktop 推上來，每個檔案小於 50 MiB（git 的警告門檻）；`精華.mp4` 小於 10 MB；照片建議 2 MB 以內。
