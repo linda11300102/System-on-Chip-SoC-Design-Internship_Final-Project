@@ -50,7 +50,7 @@ flowchart TB
     PL -. "4 條中斷" .-> DRV
 ```
 
-- **Linux**：自己編的 U-Boot 2026.01、kernel 6.18.0-ego（linux-xlnx `xilinx-v2026.1`），根目錄是 Ubuntu 26.04 armhf（離線安裝到 USB 隨身碟）。
+- **Linux**：AI編寫的 U-Boot 2026.01、kernel 6.18.0-ego（linux-xlnx `xilinx-v2026.1`），根目錄是 Ubuntu 26.04 armhf（離線安裝到 USB 隨身碟）。
 - **EgoDesk**：觸控螢幕桌面、網頁（`http://<板子>:8080`）與 MQTT 遠端操作，功能包括拍照與影片辨識、訓練資料、模型訓練、資料管理、回收桶。
 
 實際的 Vivado Block Design：
@@ -71,7 +71,6 @@ flowchart TB
 | ④ Bonus：PPA | [docs/PPA.md](docs/PPA.md)（效能、面積、功耗、時序、記憶體存取次數） |
 | ⑤ Specifications | [docs/SPEC.md](docs/SPEC.md)（功能、效能、介面、驗證、限制） |
 | ⑤ Analysis（Breakdown） | [docs/ANALYSIS.md](docs/ANALYSIS.md) |
-| ⑤ 餵給 AI（Bonus） | [分工.md](分工.md) |
 | ⑤ Design（架構、FSM、流程圖） | [docs/DESIGN.md](docs/DESIGN.md) |
 | ⑤ Verification（期待 vs 量測） | [docs/VERIFICATION.md](docs/VERIFICATION.md) |
 | ⑤ Code（*.v、*.c、BD） | [rtl/](rtl/)、[driver/](driver/)、[riscv/](riscv/)、[vivado/](vivado/)、[egodesk/](egodesk/) |
