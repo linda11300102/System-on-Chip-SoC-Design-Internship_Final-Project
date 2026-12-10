@@ -6,7 +6,7 @@
 
 <img width="3200" height="2568" alt="電腦怎麼認出紅參_白話版" src="https://github.com/user-attachments/assets/a70cc288-bf3b-438f-8024-500dd6707e32" />
 <img width="3200" height="2260" alt="手工影像特徵與多類邏輯斯迴歸" src="https://github.com/user-attachments/assets/368f2f07-c3a1-4af4-acaa-5a3e412050d2" />
-
+<img width="3600" height="2498" alt="EGO-XZ7_期末系統架構圖" src="https://github.com/user-attachments/assets/61776f90-5621-4304-a7cf-24a3bfac6cae" />
 
 ## 展示影片/照片
 
