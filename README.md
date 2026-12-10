@@ -10,6 +10,7 @@
 <img width="3600" height="2302" alt="專案需求與架構流程圖" src="https://github.com/user-attachments/assets/ecdd5e20-4f5b-42a7-9ebd-bb737507682d" />
 <img width="3600" height="2498" alt="EGO-XZ7_期末系統架構圖" src="https://github.com/user-attachments/assets/61776f90-5621-4304-a7cf-24a3bfac6cae" />
 <img width="3600" height="5228" alt="觸控螢幕介面導覽" src="https://github.com/user-attachments/assets/91c19111-7e1a-4217-9de0-131a2c4cbbaf" />
+<img width="2700" height="5902" alt="MQTT_dashboard介面導覽" src="https://github.com/user-attachments/assets/ac9fdfb9-885b-405b-9f6f-02cff7e5d491" />
 
 ## 展示影片/照片
 
