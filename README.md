@@ -4,6 +4,10 @@
 
 **組員**：我、Claude（AI）、我家那隻(分工見 [分工.md](分工.md))。
 
+<img width="3200" height="2568" alt="電腦怎麼認出紅參_白話版" src="https://github.com/user-attachments/assets/a70cc288-bf3b-438f-8024-500dd6707e32" />
+<img width="3200" height="2260" alt="手工影像特徵與多類邏輯斯迴歸" src="https://github.com/user-attachments/assets/368f2f07-c3a1-4af4-acaa-5a3e412050d2" />
+
+
 ## 展示影片/照片
 
 <!-- 精華版：在 GitHub 網頁編輯這個檔案時，把 成果/精華.mp4 拖到這一行，換成 GitHub 產生的影片連結 -->
