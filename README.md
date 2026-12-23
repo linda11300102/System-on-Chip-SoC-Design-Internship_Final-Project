@@ -37,6 +37,14 @@
 | 08 點連結| 文件：[docs/PPA.md](docs/PPA.md)（效能、面積、功耗、時序、記憶體存取次數）、[docs/VERIFICATION.md](docs/VERIFICATION.md)（期待 vs 量測） | ④⑤ |
 
 
+## 問題拆解（Breakdown）
+
+把「拍一張照片，說出每一塊是哪種藥材」拆成 10 個方塊，再依每個方塊的特性決定放 FPGA 還是 ARM：
+
+![Breakdown](docs/images/breakdown.png)
+
+最花時間、規則又固定的 B4「逐像素計數」做成 FPGA 電路；常常要改規則的方塊留在 ARM 軟體。每個方塊的輸入、輸出、程式位置與選擇理由見 [docs/ANALYSIS.md](docs/ANALYSIS.md)。
+
 ## 系統架構
 
 ```mermaid
@@ -102,7 +110,7 @@ flowchart TB
 | 文件 | 內容 |
 |---|---|
 | [docs/SPEC.md](docs/SPEC.md) | 規格：功能、效能、位址與暫存器、中斷、驅動與軟體介面、測試、限制 |
-| [docs/ANALYSIS.md](docs/ANALYSIS.md) | 問題拆解、耗時量測、軟硬體切分 |
+| [docs/ANALYSIS.md](docs/ANALYSIS.md) | 問題拆解成 10 個方塊、每塊的輸入輸出、軟硬體切分理由與量測 |
 | [分工.md](分工.md) | 組員分工、規格與分析交給 AI 的流程 |
 | [docs/DESIGN.md](docs/DESIGN.md) | 架構圖、子模組 I/O、FSM、驅動流程、辨識流程圖 |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | 期待 vs 量測 |

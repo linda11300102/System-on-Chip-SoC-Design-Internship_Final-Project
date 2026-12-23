@@ -1,6 +1,6 @@
 # 設計（Design）
 
-依 [ANALYSIS.md](ANALYSIS.md) 的切分：PL 放三顆自己寫的 AXI IP＋一顆 RISC-V 子系統，ARM 跑 Ubuntu、驅動與 EgoDesk。Block Design 是 `vivado/design_1_bd.tcl`。
+依 [ANALYSIS.md](ANALYSIS.md) 拆出的方塊（B1～B10）與介面來設計：PL 放三顆自己寫的 AXI IP＋一顆 RISC-V 子系統，ARM 跑 Ubuntu、驅動與 EgoDesk。Block Design 是 `vivado/design_1_bd.tcl`。
 
 ## 1. 系統架構
 
@@ -38,13 +38,13 @@ flowchart LR
 
 ## 2. 子模組介面（input／output）
 
-| 模組 | 輸入 | 輸出 | 接到 |
-|---|---|---|---|
-| `flower_feat` | `s_axi`（AXI4-Lite，12-bit 位址）、`s_axis`（32-bit tdata／tvalid／tlast） | `s_axis_tready`、`irq`（DONE & IRQ_EN） | SmartConnect M01、DMA M_AXIS_MM2S、IRQ_F2P[1] |
-| `axi_dma`（Xilinx IP，無 SG） | `S_AXI_LITE` 控制 | `M_AXI_MM2S`（讀 DDR）、`M_AXIS_MM2S`、`mm2s_introut` | SmartConnect M04、HP0、flower_feat、IRQ_F2P[2] |
-| `mailbox` | `s_axi_a`（ARM）、`s_axi_r`（RISC-V） | `irq_a`、`irq_r` | SmartConnect M02／M03、IRQ_F2P[3] |
-| `led_irq_ctrl` | `s_axi`、`btn_in` | `led_out[1:0]`、`irq`（PENDING & MASK） | SmartConnect M00、板子按鈕與 LED、IRQ_F2P[0] |
-| `rv_subsys` | `aclk`、`aresetn`、`rv_resetn` | `m_axi`（AXI4-Lite master） | SmartConnect S01 |
+| Breakdown 方塊 | 模組 | 輸入 | 輸出 | 接到 |
+|---|---|---|---|---|
+| B4 逐像素計數 | `flower_feat` | `s_axi`（AXI4-Lite，12-bit 位址）、`s_axis`（32-bit tdata／tvalid／tlast） | `s_axis_tready`、`irq`（DONE & IRQ_EN） | SmartConnect M01、DMA M_AXIS_MM2S、IRQ_F2P[1] |
+| B3 影像搬運 | `axi_dma`（Xilinx IP，無 SG） | `S_AXI_LITE` 控制 | `M_AXI_MM2S`（讀 DDR）、`M_AXIS_MM2S`、`mm2s_introut` | SmartConnect M04、HP0、flower_feat、IRQ_F2P[2] |
+| B9 核心間訊息 | `mailbox` | `s_axi_a`（ARM）、`s_axi_r`（RISC-V） | `irq_a`、`irq_r` | SmartConnect M02／M03、IRQ_F2P[3] |
+| B8 按鈕與燈號 | `led_irq_ctrl` | `s_axi`、`btn_in` | `led_out[1:0]`、`irq`（PENDING & MASK） | SmartConnect M00、板子按鈕與 LED、IRQ_F2P[0] |
+| B8 按鈕與燈號 | `rv_subsys` | `aclk`、`aresetn`、`rv_resetn` | `m_axi`（AXI4-Lite master） | SmartConnect S01 |
 
 位址與暫存器見 [SPEC.md](SPEC.md) 第 3 節。
 
