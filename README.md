@@ -37,7 +37,6 @@
 | 硬體正確性 | FPGA 算出的特徵和軟體版**逐位元相同** | [VERIFICATION.md](docs/VERIFICATION.md) |
 | FPGA 資源與功耗 | LUT 66.8%、BRAM 3 個、DSP 0 個；晶片功耗約 1.8 W（Vivado 估算） | [PPA.md](docs/PPA.md) |
 
-24.7 倍是「計算特徵」這一步。整張照片的時間還包含 ARM 上的裁切與資料轉換，說明見 [ANALYSIS.md](docs/ANALYSIS.md) 第 3 節。
 
 ## 運作方式
 
