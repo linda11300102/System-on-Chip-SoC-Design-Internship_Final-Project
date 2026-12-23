@@ -65,7 +65,7 @@ flowchart LR
 
 ### 像素 FSM
 
-每個像素 5～9 個時脈（平均約 7.0），16,384 個像素約 114,098 時脈。
+每個像素 6～10 個時脈（含接收像素的 1 個，平均約 7.0），16,384 個像素約 114,098 時脈。
 
 ```mermaid
 stateDiagram-v2
@@ -145,7 +145,6 @@ sequenceDiagram
     R->>M: TX_MSG[0]=CAPTURE、按門鈴
     R->>R: LED0 亮
     M-->>A: irq_a
-    A->>M: BUSY
     A->>A: 拍照辨識
     A->>M: RESULT（類別、信心）
     M-->>R: RX pending（輪詢）
