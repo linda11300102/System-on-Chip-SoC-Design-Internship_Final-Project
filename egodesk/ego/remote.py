@@ -3,8 +3,8 @@
 v3 remote side of EgoDesk
   * MQTT (ego.mqtt_link): results, pictures and status go to the broker on the PC;
     commands from the PC (capture / video_start / video_stop) come back.
-  * RISC-V (ego.rv_link, /dev/egombox): BTNC pressed -> capture; the result class goes
-    back so the RISC-V blinks LED1 (class + 1) times.
+  * RISC-V (ego.rv_link, /dev/egombox): BTNC pressed -> capture; the result goes
+    back so the RISC-V knows the ARM is done and turns LED0 off.
 Commands arrive on background threads and are queued; poll() runs them in the GUI loop.
 """
 import collections

@@ -3,8 +3,7 @@
  *
  *  BTNC pressed  -> tell the ARM "capture" through the mailbox, LED0 on (busy)
  *  ARM: BUSY     -> LED0 on
- *  ARM: RESULT   -> LED0 off, LED1 blinks (class + 1) times
- *                   (class 0xFF = nothing found: LED1 one long blink)
+ *  ARM: RESULT   -> LED0 off (recognition done)
  *  ARM: LEDS     -> set LED0/LED1 directly (test / demo)
  *  no answer from the ARM within 3 s after a capture -> both LEDs blink fast
  *                   3 times (the board still reacts even if Linux is down)
@@ -62,7 +61,7 @@ static uint32_t ms(uint32_t n)            /* n * TICKS_MS without a multiplier *
     return r;
 }
 
-/* LED1 blink engine: 'left' half-periods remain, each 'half' ticks long */
+/* LED blink engine (3 s warning): 'left' half-periods remain, each 'half' ticks long */
 static uint32_t blink_left, blink_half, blink_t0, blink_mask;
 static uint32_t leds;                      /* shadow of the LED register */
 
@@ -112,9 +111,7 @@ int main(void)
             if (cmd == CMD_BUSY) {
                 blink_left = 0; set_leds(1);
             } else if (cmd == CMD_RESULT) {
-                set_leds(0);
-                if (arg == 0xFFu) start_blink(1, 1000, 2);       /* nothing found */
-                else              start_blink(arg + 1, 250, 2);  /* class + 1 blinks */
+                blink_left = 0; set_leds(0);                     /* done: LED0 off */
             } else if (cmd == CMD_LEDS) {
                 blink_left = 0; set_leds(arg);
             } else if (cmd == CMD_RELEASE) {

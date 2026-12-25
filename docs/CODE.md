@@ -15,7 +15,7 @@
 | 5 | 把藥材分成一塊一塊，每塊裁一張 128×128 | [bbox.py](../egodesk/ego/bbox.py) 的 `shape_info`、`model.py` 的 `piece_crop` | ARM |
 | 6 | 每一塊再送進 FPGA 一次，得到特徵 | 和第 4 步相同，由 `model.py` 的 `part_vec` 呼叫 | ARM → FPGA |
 | 7 | 替 7 個類別打分數，取最高的 | `model.py` 的 `Recognizer.predict` | ARM |
-| 8 | 顯示、存檔、送 MQTT、讓 LED 閃 | [system.py](../egodesk/ego/system.py) 的 `save_result`、`remote.py`、[mqtt_link.py](../egodesk/ego/mqtt_link.py) | ARM、RISC-V |
+| 8 | 顯示、存檔、送 MQTT、通知 RISC-V 熄燈 | [system.py](../egodesk/ego/system.py) 的 `save_result`、`remote.py`、[mqtt_link.py](../egodesk/ego/mqtt_link.py) | ARM、RISC-V |
 
 第一次讀程式，建議照這個順序：`model.py` 的 `predict` → `bbox.py` 的 `shape_info` → `flower_feat.c` 的 `ff_write` → `flower_feat.v` 的像素狀態機。
 
@@ -81,11 +81,13 @@ ff_collect(ff);                                         /* 讀回 493 個計數 
 [main.c](../riscv/main.c) 是一個不停執行的迴圈，負責四件事：
 
 1. 按鈕按下 → 透過 mailbox 通知 ARM 拍照，並點亮 LED0。
-2. 收到辨識結果 → LED1 閃「類別編號＋1」下。
+2. 收到辨識結果 → LED0 熄滅，表示辨識完成。
 3. 按下按鈕後 3 秒沒有回應 → 兩顆燈一起快閃 3 下。
 4. 每 0.5 秒送一次心跳，讓 ARM 知道 RISC-V 還在執行。
 
 韌體編譯後由 [bin2v.py](../riscv/bin2v.py) 轉成 `rtl/rv_fw_ram.v`，和 FPGA 設定檔一起載入，所以上電就會執行。
+
+> 2026-12-26 拿掉了「LED1 閃幾下代表哪一種藥材」，因為螢幕已經會顯示結果。這個修改通過模擬（`tb/tb_rv_system.v`），還沒有上板；Release v3.7.30 的 `BOOT.BIN` 仍是修改前的韌體，重新產生 FPGA 設定檔後才會套用。
 
 ## 5. 辨識與訓練（Python）
 

@@ -3,7 +3,7 @@
  *
  *   ./mboxtest status            ioctl(MBOX_IOC_STATUS): RISC-V heartbeat, who owns the LEDs
  *   ./mboxtest listen            read() blocks until the RISC-V rings (press BTNC)
- *   ./mboxtest result CLS CONF   tell the RISC-V a result: LED1 blinks CLS+1 times
+ *   ./mboxtest result CLS CONF   tell the RISC-V a result: LED0 off
  *   ./mboxtest leds N            set LED0/LED1 through the RISC-V
  *   ./mboxtest release | take    give led_irq_ctrl to ledirq.ko (HW4) / back to the RISC-V
  * file operations used: open, read, write, poll (through read), ioctl, close;
@@ -52,7 +52,7 @@ int main(int argc, char **argv)
             else
                 printf("RISC-V: cmd %u  %u %u\n", m[0], m[1], m[2]);
             fflush(stdout);
-            send(fd, MBOX_RESULT, m[1] % 5, 90);    /* answer: LED1 blinks */
+            send(fd, MBOX_RESULT, m[1] % 5, 90);    /* answer: LED0 off */
         }
     }
     if (!strcmp(c, "result") && argc > 3) return send(fd, MBOX_RESULT, atoi(argv[2]), atoi(argv[3]));

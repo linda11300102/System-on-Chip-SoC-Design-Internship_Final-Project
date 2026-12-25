@@ -23,7 +23,7 @@ B3 和 B4 會重複執行：第一輪看整張縮圖，找出藥材在哪裡（�
 | **B5** 找出每一塊藥材 | 一張照片可能有好幾塊 | 列／行投影、128×128 縮圖、校正後的照片 | 0～8 塊；每塊有框、細長度、填滿率，和從照片裁下來的 128×128 縮圖 | ARM | [bbox.py](../egodesk/ego/bbox.py)、[model.py](../egodesk/ego/model.py) 的 `piece_crop` |
 | **B6** 分類 | 判斷是哪一種 | 每塊 238 個數字（236 計數＋2 形狀） | 每塊的類別（7 選 1）與信心 | ARM | [model.py](../egodesk/ego/model.py) 的 `Recognizer` |
 | **B7** 顯示與保存 | 讓人看到並留下紀錄 | 類別、信心、框 | 觸控螢幕、網頁、MQTT 畫面；JPG＋JSON 紀錄 | ARM | [remote.py](../egodesk/ego/remote.py)、[webserver.py](../egodesk/ego/webserver.py)、[db.py](../egodesk/ego/db.py) |
-| **B8** 按鈕與燈號 | 不靠螢幕也能操作 | 按鈕、辨識結果 | 拍照請求、LED 閃爍次數（類別＋1） | FPGA | [led_irq_ctrl.v](../rtl/led_irq_ctrl.v)、[rv_subsys.v](../rtl/rv_subsys.v)、[main.c](../riscv/main.c) |
+| **B8** 按鈕與燈號 | 不靠螢幕也能操作 | 按鈕、辨識完成的通知 | 拍照請求；LED0 亮滅；ARM 沒回應時兩燈快閃 | FPGA | [led_irq_ctrl.v](../rtl/led_irq_ctrl.v)、[rv_subsys.v](../rtl/rv_subsys.v)、[main.c](../riscv/main.c) |
 | **B9** 核心間訊息 | ARM 和 RISC-V 互相通知 | 一側寫入的 8 個 32-bit 字 | 另一側收到同樣 8 個字；ARM 側另有中斷 | ARM＋FPGA | [mailbox.v](../rtl/mailbox.v)、[egombox.c](../driver/egombox/egombox.c) |
 | **B10** 訓練（離線） | 求出 B6 用的權重 | 標好類別的照片（特徵同樣由 B2～B5 產生） | 權重 238×7、偏移 7、每個特徵的平均與標準差 | ARM | [model.py](../egodesk/ego/model.py) 的 `TrainJob` |
 

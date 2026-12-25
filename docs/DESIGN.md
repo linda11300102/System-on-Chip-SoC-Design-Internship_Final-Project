@@ -128,7 +128,7 @@ flowchart TD
     O --> R
     R --> UI["觸控螢幕、網頁、MQTT 顯示"]
     R --> SV["存進辨識紀錄"]
-    R --> RV["結果經 mailbox 給 RISC-V：LED1 閃（類別+1）次"]
+    R --> RV["結果經 mailbox 給 RISC-V：LED0 滅"]
 ```
 
 影片辨識每一格走同一個流程，再用最近 7 格投票；結果穩定、和上一筆不同、隔 3 秒以上時自動存一筆。
@@ -148,7 +148,7 @@ sequenceDiagram
     A->>A: 拍照辨識
     A->>M: RESULT（類別、信心）
     M-->>R: RX pending（輪詢）
-    R->>R: LED0 滅，LED1 閃（類別+1）次
+    R->>R: LED0 滅
     Note over R: 3 秒沒回應：兩顆 LED 快閃 3 次
 ```
 

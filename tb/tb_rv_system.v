@@ -96,19 +96,19 @@ module tb_rv_system;
         check(leds == 2'b01, "LED0 on while busy");
         arm.write(12'h008, 1); @(posedge clk); check(irq_a == 0, "W1C clears the ARM irq");
 
-        // ---- RESULT class 2 -> LED1 blinks 3 times
+        // ---- RESULT -> LED0 off, LED1 stays off
         rise0 = 0; rise1 = 0;
         arm.write(12'h040, 2); arm.write(12'h044, 2); arm.write(12'h048, 88);
         arm.write(12'h004, 1);
         arm.read(12'h004, d); $display("     doorbell pending right after ring = %0d", d);
         ms(5); arm.read(12'h004, d); check(d == 0, "RISC-V took the doorbell");
         ms(2000);
-        check(rise1 == 3 && leds == 2'b00 && rise0 == 0, "RESULT class 2 -> LED1 blinks 3 times");
+        check(rise1 == 0 && leds == 2'b00 && rise0 == 0, "RESULT -> LED0 off, LED1 stays off");
         $display("     LED1 rises %0d, LED0 rises %0d", rise1, rise0);
 
-        // ---- RESULT 0xFF -> one long blink
+        // ---- RESULT 0xFF (nothing found) -> the LEDs stay off
         rise1 = 0; arm.write(12'h040, 2); arm.write(12'h044, 32'hFF); arm.write(12'h004, 1);
-        ms(2500); check(rise1 == 1 && leds == 0, "RESULT none -> one long blink");
+        ms(2500); check(rise1 == 0 && leds == 0, "RESULT none -> the LEDs stay off");
 
         // ---- press, the ARM stays silent -> both LEDs blink 3 times after 3 s
         arm.write(12'h00C, 0);

@@ -24,7 +24,7 @@ DIRS = {
 CONFIG_FILE = os.path.join(HOME, "config.json")
 CAL_FILE = os.path.join(HOME, "touch_cal.json")
 
-CLASSES = ["紅參", "黨參", "西洋參", "丹參", "玫瑰花", "月季花"]          # order = RISC-V LED1 blinks (index + 1)
+CLASSES = ["紅參", "黨參", "西洋參", "丹參", "玫瑰花", "月季花"]
 CLASS_DIRS = {"紅參": "redginseng", "黨參": "dangshen", "西洋參": "americanginseng",
               "丹參": "danshen", "玫瑰花": "rose", "月季花": "chinarose", "其他": "other"}
 

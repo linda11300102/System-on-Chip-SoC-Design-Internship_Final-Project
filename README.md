@@ -113,7 +113,7 @@
 | 4. 送進硬體 | [flower_feat.c](driver/flower_feat/flower_feat.c) 的 `ff_write` | 把影像交給 DMA，睡著等中斷，再讀回結果 |
 | 5. 算特徵 | [flower_feat.v](rtl/flower_feat.v) | 逐像素累加顏色、紋路、方向的計數器 |
 | 6. 分類 | [model.py](egodesk/ego/model.py) 的 `Recognizer.predict` | 238 個特徵乘上權重，算出 7 類的分數 |
-| 7. 輸出 | [remote.py](egodesk/ego/remote.py)、[webserver.py](egodesk/ego/webserver.py)、[main.c](riscv/main.c) | 更新螢幕、網頁和 MQTT，並讓 LED 閃爍 |
+| 7. 輸出 | [remote.py](egodesk/ego/remote.py)、[webserver.py](egodesk/ego/webserver.py)、[main.c](riscv/main.c) | 更新螢幕、網頁和 MQTT；用按鈕拍照時，辨識完 LED0 熄滅 |
 
 第 4、5 步會執行好幾次：先用整張縮圖判斷有沒有藥材，之後每一塊各執行一次。
 
