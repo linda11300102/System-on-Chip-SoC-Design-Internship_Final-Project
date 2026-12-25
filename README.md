@@ -47,7 +47,7 @@
 
 下圖是把問題拆成 10 個方塊（Breakdown）後，方塊之間傳遞的資料：
 
-![Breakdown：10 個方塊與它們之間傳遞的資料](docs/images/breakdown.png)
+![Breakdown：10 個方塊與它們之間傳遞的資料](docs/images/breakdown_plain.png)
 
 每個方塊的輸入、輸出，以及為什麼放在 FPGA 或 ARM，見 [docs/ANALYSIS.md](docs/ANALYSIS.md)。想先看白話圖解，見 [docs/圖解說明.md](docs/圖解說明.md)。
 
