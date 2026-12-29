@@ -100,7 +100,6 @@ SD_IMAGES = os.path.join(os.environ.get("EGO_SD", "/boot/sd"), "herb_images")
 from . import feat as _feat                # noqa: E402
 from . import fpga as _fpga                # noqa: E402
 
-LBP_TABLE, LBP_BINS = _feat.LBP_TABLE, 59
 _HW = None
 USE_HW = True                              # switched by the "FPGA 加速" app / config
 
@@ -274,13 +273,6 @@ def _herbs_left(out, a=None):
                 out["bbox"] = (min(b[0] for b in bx), min(b[1] for b in bx), max(b[2] for b in bx), max(b[3] for b in bx))
 
 
-def shape_vec(an):
-    sh = an.get("shape") or {"pieces": 0, "elong": 1.0, "fill": 0.0}
-    if not sh["pieces"]:
-        return np.zeros(2, np.float32)
-    return np.array([np.log(sh["elong"]), sh["fill"]], np.float32)
-
-
 def counts(img, use_hw=None):
     """raw 236 counters of a prepared 128x128 image; PL when available"""
     a = np.asarray(img, dtype=np.uint8)
@@ -290,26 +282,6 @@ def counts(img, use_hw=None):
         except OSError:
             pass
     return _feat.counts(a)
-
-
-def herb_crop(img, an=None):
-    """(128x128 square around the herb, pass-1 analysis); the square is None if no herb"""
-    img = img.convert("RGB")
-    if an is None:
-        an = analyze(prepare(img))
-    if an["bbox"] is None:
-        return None, an
-    W, H = img.size
-    l, t, sd = prepare_rect(img.size)
-    f = sd / float(SIZE)
-    x0, y0, x1, y1 = an["bbox"]
-    X0, Y0, X1, Y1 = l + x0 * f, t + y0 * f, l + (x1 + 1) * f, t + (y1 + 1) * f
-    side = max(X1 - X0, Y1 - Y0) * (1 + 2 * CROP_MARGIN)
-    side = min(max(side, sd * 0.25), min(W, H))  # tiny herb: keep a quarter of the view
-    cx = min(max((X0 + X1) / 2, side / 2), W - side / 2)
-    cy = min(max((Y0 + Y1) / 2, side / 2), H - side / 2)
-    box = (int(cx - side / 2), int(cy - side / 2), int(cx + side / 2), int(cy + side / 2))
-    return img.crop(box).resize((SIZE, SIZE), Image.BILINEAR), an
 
 
 def _square(img, box128):

@@ -4,7 +4,6 @@ FPGA 加速：
   加速分頁   flower_feat IP 狀態、加速開關、效能測試（ARM vs FPGA）、一致性驗證
   作業3分頁  led_irq_ctrl 驅動（字元裝置 + ISR + 裝置樹 overlay）：按 BTNC 計數、控制 LED0/LED1
 """
-import glob
 import os
 import subprocess
 import threading
@@ -13,7 +12,7 @@ import time
 import numpy as np
 from PIL import Image
 
-from ego import fpga, model, system
+from ego import model
 from ego.app import App
 from ego.ui import Button, fit_text
 

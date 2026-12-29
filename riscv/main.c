@@ -29,7 +29,6 @@
 #define LED_COUNT   REG(LEDC_BASE, 0x10)
 #define LED_ID      REG(LEDC_BASE, 0x14)
 
-#define MB_ID       REG(MBOX_BASE, 0x00)
 #define MB_DOORBELL REG(MBOX_BASE, 0x04)
 #define MB_RXSTAT   REG(MBOX_BASE, 0x08)
 #define MB_TX(i)    REG(MBOX_BASE, 0x40 + 4 * (i))
@@ -115,7 +114,7 @@ int main(void)
             } else if (cmd == CMD_LEDS) {
                 blink_left = 0; set_leds(arg);
             } else if (cmd == CMD_RELEASE) {
-                blink_left = 0; waiting = 0;
+                blink_left = 0;
                 set_leds(0);
                 own = 0;                   /* hands off: ledirq.ko owns it now */
             } else if (cmd == CMD_TAKE) {

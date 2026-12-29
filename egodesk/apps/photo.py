@@ -55,7 +55,7 @@ class PhotoRecog(App):
         shot = self.view.img.copy()
         from PIL import ImageDraw
         box_overlay(self.ui, self.result)(ImageDraw.Draw(shot), shot)
-        self.ui.remote.publish(self.result, jpeg_of(shot), "photo", source)
+        self.ui.remote.publish(self.result, jpeg_of(shot), "photo")
         self.ui.remote.rv_result(self.result)
 
     def remote_capture(self, source):

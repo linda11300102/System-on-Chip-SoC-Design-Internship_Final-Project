@@ -7,7 +7,7 @@
 """
 from PIL import Image, ImageDraw
 
-from ego import model, system
+from ego import system
 from ego.app import App
 from ego.camview import CamView, label_overlay
 from ego.ui import Button, fit_text
@@ -62,7 +62,6 @@ class Training(App):
     def undo(self):
         if not self.last_batch:
             return self.ui.toast("沒有可以復原的照片")
-        import os
         n = system.move_to_trash(self.last_batch)         # v3.2: recoverable from the web 回收桶
         self.last_batch = []
         self.counts = system.training_counts()

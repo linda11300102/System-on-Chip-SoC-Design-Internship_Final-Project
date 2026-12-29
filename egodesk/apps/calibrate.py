@@ -1,8 +1,6 @@
 # -*- coding: utf-8 -*-
 """觸控校正：依序點 4 個十字，算出觸控座標 → 螢幕座標的轉換。"""
-import time
 
-from PIL import Image, ImageDraw
 
 from ego.app import App
 

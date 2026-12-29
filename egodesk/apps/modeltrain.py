@@ -6,7 +6,6 @@
           即時畫出每 10 次迭代的 loss、訓練準確率、驗證準確率
   模型    所有訓練過的模型清單；點選後「使用此模型」就拿它來辨識，也可刪除
 """
-import time
 
 from ego import model, system
 from ego.app import App

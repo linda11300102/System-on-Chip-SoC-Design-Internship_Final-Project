@@ -9,7 +9,7 @@ import struct
 import threading
 
 DEV = "/dev/egombox"
-CAPTURE, BUSY, RESULT, LEDS = 1, 1, 2, 3
+CAPTURE, RESULT = 1, 2
 NONE_CLASS = 0xFF
 
 
@@ -27,7 +27,6 @@ class RvLink:
         self.on_capture = on_capture
         self.ok = os.path.exists(dev)
         self._stop = False
-        self.last = None
 
     def start(self):
         if not self.ok:
@@ -46,7 +45,6 @@ class RvLink:
                 w = unpack(os.read(fd, 32))
             except OSError:
                 continue
-            self.last = w
             if w[0] == CAPTURE and self.on_capture:
                 self.on_capture(press=w[1], hw_count=w[2])
 
@@ -63,15 +61,9 @@ class RvLink:
         except OSError:
             return False
 
-    def busy(self):
-        return self._send(pack(BUSY))
-
     def result(self, cls_index, conf):
         c = NONE_CLASS if cls_index is None else int(cls_index)
         return self._send(pack(RESULT, c, int(round(conf * 100))))
-
-    def leds(self, value):
-        return self._send(pack(LEDS, value & 3))
 
     def heartbeat(self):
         for p in ("/sys/class/egombox/egombox/heartbeat", "/sys/class/misc/egombox/heartbeat"):

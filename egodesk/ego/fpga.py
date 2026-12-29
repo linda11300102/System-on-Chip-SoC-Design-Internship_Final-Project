@@ -8,7 +8,6 @@ flower_feat PL accelerator access (/dev/flower_feat, driver flower_feat.ko).
 import os
 import struct
 import threading
-import time
 
 import numpy as np
 
@@ -107,13 +106,3 @@ class FlowerFeat:
                 k, _, v = line.partition(" ")
                 out[k] = v.strip()
         return out
-
-
-def irq_count():
-    try:
-        for line in open("/proc/interrupts"):
-            if "flower_feat" in line:
-                return sum(int(x) for x in line.split()[1:3] if x.isdigit())
-    except OSError:
-        pass
-    return None

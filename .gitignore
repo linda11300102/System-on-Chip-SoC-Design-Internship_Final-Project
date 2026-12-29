@@ -21,6 +21,8 @@ driver/apps/ledirqtest
 tb/*.vvp
 tb/images.hex
 tb/images.txt
+tb/v2.txt
+tb/v3?.txt
 tb/*.vcd
 tb/out/
 linux/kernel/linux-xlnx/

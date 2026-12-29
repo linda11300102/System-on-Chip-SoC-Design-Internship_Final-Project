@@ -19,7 +19,6 @@ and run it again.  Already downloaded files are verified and skipped.
 """
 import gzip
 import hashlib
-import io
 import os
 import re
 import sys
@@ -462,5 +461,5 @@ def main():
     log(" Next: safely eject the SD card and put it into the board (J15).")
     log("=" * 64)
 
-if __name__ == "__main__" or True:
+if __name__ == "__main__":
     main()

@@ -3,7 +3,7 @@
 import glob
 import os
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import ImageFont
 
 from . import system
 
@@ -115,8 +115,8 @@ THEMES = {
 
 
 class Button:
-    def __init__(self, rect, label, action, kind="normal", enabled=True, icon=None):
-        self.rect, self.label, self.action, self.kind, self.enabled, self.icon = rect, label, action, kind, enabled, icon
+    def __init__(self, rect, label, action, kind="normal", enabled=True):
+        self.rect, self.label, self.action, self.kind, self.enabled = rect, label, action, kind, enabled
 
     def hit(self, x, y):
         bx, by, bw, bh = self.rect
@@ -184,7 +184,6 @@ def draw_icon(d, kind, cx, cy, s, color, fg=(255, 255, 255)):
     elif kind == "folder":
         d.polygon([(cx - 3.8 * u, cy - 2.6 * u), (cx - 1.0 * u, cy - 2.6 * u), (cx, cy - 1.6 * u),
                    (cx + 3.8 * u, cy - 1.6 * u), (cx + 3.8 * u, cy + 2.8 * u), (cx - 3.8 * u, cy + 2.8 * u)], fill=fg)
-        L([(-2.4, 0.6), (-0.6, 2.0), (2.4, -0.8)], 3)
         d.line([(cx - 2.4 * u, cy + 0.6 * u), (cx - 0.6 * u, cy + 2.0 * u), (cx + 2.4 * u, cy - 0.8 * u)],
                fill=color, width=max(2, int(1.2 * u)))
     elif kind == "training":

@@ -24,7 +24,6 @@ from PIL import Image, ImageDraw                      # noqa: E402
 from ego import hw, model, remote, system, ui as uikit   # noqa: E402
 from ego.app import App                               # noqa: E402
 
-VERSION = "3.0"
 BAR_H = 30
 
 

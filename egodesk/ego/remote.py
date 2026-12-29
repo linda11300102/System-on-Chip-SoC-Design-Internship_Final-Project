@@ -14,7 +14,7 @@ import subprocess
 import threading
 import time
 
-from . import mqtt_link, rv_link, storage, system
+from . import mqtt_link, rv_link, storage
 
 
 def _cpu_temp():
@@ -84,7 +84,7 @@ class Remote:
             time.sleep(10)
 
     # ---------------- from the apps
-    def publish(self, res, jpeg=None, mode="photo", source=None):
+    def publish(self, res, jpeg=None, mode="photo"):
         top = res.get("top") or [[res["label"], res["conf"]]]
         if not res.get("found", True):
             top = []

@@ -37,7 +37,6 @@ struct ledirq_info {
 
 /* ---------------- flower_feat v3 (+ AXI DMA) ---------------- */
 #define FF_NPIX        (128 * 128)
-#define FF_NCNT        236
 /* read() returns this "file" (llseek moves inside it), little-endian u32 words:
  *   [0..235]   236 feature counters (same as the v2 driver)
  *   [236]      FG_COUNT

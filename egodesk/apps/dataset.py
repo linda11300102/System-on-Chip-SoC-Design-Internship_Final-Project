@@ -6,9 +6,9 @@
 import os
 import shutil
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
-from ego import hw, model, system
+from ego import model, system
 from ego.app import App
 from ego.ui import Button, fit_text
 

@@ -50,9 +50,7 @@ class MqttRpc:
         self.q = queue.Queue(QUEUE_MAX)
         self.buckets = {}
         self.blk = threading.Lock()
-        self.dropped = 0
         self.big = 0
-        self.served = 0
         self._last_event = None
         self._stop = False
         for i in range(WORKERS):
@@ -68,11 +66,9 @@ class MqttRpc:
             if not isinstance(req, dict):
                 raise ValueError
         except (ValueError, UnicodeDecodeError):
-            self.dropped += 1                      # nowhere to answer: no valid reply topic
             return
         reply = req.get("reply")
         if not isinstance(reply, str) or not REPLY_RE.fullmatch(reply):
-            self.dropped += 1
             return
         rid = req.get("id")
         if not isinstance(rid, (str, int)) or isinstance(rid, bool) or len(str(rid)) > 64:
@@ -115,7 +111,6 @@ class MqttRpc:
             except Exception as e:                      # never let a worker die
                 code, ctype, body, name = 500, "application/json", json.dumps(
                     {"error": "伺服器錯誤：%s" % type(e).__name__}).encode(), None
-            self.served += 1
             if big:
                 with self.blk:
                     self.big -= 1
