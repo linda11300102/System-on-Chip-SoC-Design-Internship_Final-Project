@@ -103,7 +103,7 @@
 
 ## 程式說明
 
-一張照片從拍下到顯示結果，依序經過這些程式：
+一張照片從取像到輸出，依序經過這些程式：
 
 | 步驟 | 程式 | 做什麼 |
 |---|---|---|
@@ -113,9 +113,68 @@
 | 4. 送進硬體 | [flower_feat.c](driver/flower_feat/flower_feat.c) 的 `ff_write` | 把影像交給 DMA，睡著等中斷，再讀回結果 |
 | 5. 算特徵 | [flower_feat.v](rtl/flower_feat.v) | 逐像素累加顏色、紋路、方向的計數器 |
 | 6. 分類 | [model.py](egodesk/ego/model.py) 的 `Recognizer.predict` | 238 個特徵乘上權重，算出 7 類的分數 |
-| 7. 輸出 | [remote.py](egodesk/ego/remote.py)、[webserver.py](egodesk/ego/webserver.py)、[main.c](riscv/main.c) | 更新螢幕、網頁和 MQTT；用按鈕拍照時，辨識完 LED0 熄滅 |
+| 7. 輸出 | [photo.py](egodesk/apps/photo.py) 的 `recognize` | 存檔、更新螢幕和網頁、送到 MQTT；用按鈕拍照時，辨識完 LED0 熄滅 |
 
 第 4、5 步會執行好幾次：先用整張縮圖判斷有沒有藥材，之後每一塊各執行一次。
+
+### 每一步的主程式
+
+以下只節錄最關鍵的幾行，註解是另外加的，點標題的連結可以看完整程式。
+
+**1. 取像**（[hw.py 第 412～421 行](egodesk/ego/hw.py#L412-L421)）：攝影機一直送資料過來，找到開頭和結尾，就切出一張照片。
+
+```python
+s = buf.find(b"\xff\xd8")           # 找照片的開頭
+e = buf.find(b"\xff\xd9", s + 2)    # 找照片的結尾
+self.jpeg = buf[s:e + 2]            # 切出一張，只留最新的
+```
+
+**2. 校正**（[model.py 第 163～169 行](egodesk/ego/model.py#L163-L169)）：看白紙偏了多少，把整張照片調回來。
+
+```python
+g, paper = light_gains(img)         # 用白紙算出紅、綠、藍各要乘幾倍
+return img.point(lut), info         # 整張照片照著調整
+```
+
+**3. 分塊**（[bbox.py 第 111～115 行](egodesk/ego/bbox.py#L111-L115)）：先找出哪些點是藥材，再把相鄰的點歸成一塊。
+
+```python
+fg = ((a.max(axis=2) - a.min(axis=2)) >= c_th) | (a.max(axis=2) < d_th)   # 顏色鮮豔，或明顯比白紙暗
+glab = _labels(g)                                                         # 相鄰的點歸成同一塊
+```
+
+**4. 送進硬體**（[flower_feat.c 第 188～226 行](driver/flower_feat/flower_feat.c#L188-L226)）：把照片交給 DMA 搬進 FPGA，等算完再拿回結果。
+
+```c
+copy_from_user(ff->buf, buf, len);                 // 收下照片
+iowrite32(IMG_BYTES, ff->dma + DMA_LEN);           // 叫 DMA 開始搬
+wait_event_timeout(ff->wq, READ_ONCE(ff->done), msecs_to_jiffies(500));   // 睡著等 FPGA 算完
+ff_collect(ff);                                    // 讀回結果
+```
+
+**5. 算特徵**（[flower_feat.v 第 612 行](rtl/flower_feat.v#L612)）：看到一個像素，就在它的顏色那一格加 1。
+
+```verilog
+hsv_hist[hidx_r] <= hsv_hist[hidx_r] + 16'd1;      // 顏色那一格加 1
+```
+
+**6. 分類**（[model.py 第 914～917 行](egodesk/ego/model.py#L914-L917)）：特徵乘上權重，分數最高的就是答案。
+
+```python
+P = softmax(((np.array(vecs) - m["mu"]) / m["sd"]) @ m["W"] + m["b"])     # 算出 7 類各佔百分之幾
+k = int(p.argmax())                                                       # 選最高的
+```
+
+**7. 輸出**（[photo.py 第 49～59 行](egodesk/apps/photo.py#L49-L59)）：第 2～6 步都包在 `predict` 裡，拿到結果後存檔、送出、通知燈號。
+
+```python
+self.result = self.ui.recognizer.predict(self.view.img)        # 執行第 2～6 步
+path = system.save_result(self.view.jpeg, self.result, ...)    # 存檔，網頁也看得到
+self.ui.remote.publish(self.result, jpeg_of(shot), "photo")    # 送到 MQTT
+self.ui.remote.rv_result(self.result)                          # 通知 RISC-V，LED0 熄滅
+```
+
+### `hw.py` 的分工
 
 第 1 步的 `hw.py` 除了攝影機，也負責觸控和螢幕。下圖是它的分工，以及怎麼從攝影機的資料切出一張照片：
 
