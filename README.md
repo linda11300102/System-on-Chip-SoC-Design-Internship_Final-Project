@@ -61,9 +61,41 @@
 
 ![AoV 示意圖：13 件工作的先後關係，每塊藥材的裁切與特徵計算互相不用等，但共用一顆 FPGA](docs/images/aov.png)
 
-**API（Resource）**：程式怎麼呼叫板子，以及每個 API 用到什麼資源。
+**API（Resource）**：每個模組收什麼、交出什麼、怎麼呼叫，以及硬體用到的位址和中斷。
 
-![API 示意圖：驅動 API、網頁 API 與它們用到的資源，以及各電路的位址和中斷編號](docs/images/api_resource.png)
+<details open>
+<summary>軟體模組 API（依照一張照片的處理順序；Method 為呼叫的函式，Param 為常數與設定）</summary>
+
+| 模組 | Input | Output | Param | Method | 演算法 |
+|---|---|---|---|---|---|
+| 取像<br>[hw.py](egodesk/ego/hw.py) | 裝置 `/dev/video0`、寬 640、高 480 | 最新一張 JPEG、張數 | 60 Hz 防閃爍、曝光 8.3 ms、增益 64 | `Camera.start` → `latest` → `stop` | 找開頭 `FF D8` 和結尾 `FF D9`，切出一張 |
+| 校正與縮小<br>[model.py](egodesk/ego/model.py) | 照片 320×240 RGB | 校正後的照片、128×128 縮圖 | 紙色目標 200、取中央 85% | `light_fix` → `prepare` | 較亮的 60% 像素當作白紙，紅、綠、藍各乘一個倍數 |
+| 分塊<br>[bbox.py](egodesk/ego/bbox.py) | 128×128 縮圖 | 每塊的框、細長度、填滿率 | 鮮豔度 40、亮度 160、最小 12 格 | `model.analyze` → `shape_info` | 鮮豔或比紙暗的點是藥材，相連的算同一塊 |
+| 裁切<br>[model.py](egodesk/ego/model.py) | 校正後的照片、一塊藥材的框 | 那一塊的 128×128 圖 | 最多 8 塊 | `piece_crop` | 裁成正方形，旁邊的藥材塗成紙色 |
+| 驅動程式<br>[flower_feat.c](driver/flower_feat/flower_feat.c) | 16,384 個像素（64 KiB） | 496 個數字：493 個計數、模式、2 個時間 | 模式 DMA／CPU、逾時 500 ms | `open` → `write` → `read`；`ioctl`：`FF_IOC_GET_INFO`、`FF_IOC_SET_MODE`、`FF_IOC_SET_FG` | —（寫暫存器、START、睡眠等中斷） |
+| 特徵整理<br>[model.py](egodesk/ego/model.py) | 236 個計數、2 個形狀 | 238 個特徵 | — | `counts` → `normalize` → `part_vec` | 計數除以總數，換成比例 |
+| 分類<br>[model.py](egodesk/ego/model.py) | 每塊 238 個特徵 | 每塊的名稱、信心、框 | 模型檔的 `W`、`b`、`mu`、`sd` | `Recognizer.reload` → `predict` | 多類邏輯斯迴歸，用 softmax 換成百分比 |
+| 訓練<br>[model.py](egodesk/ego/model.py) | 分好類別的照片 | 模型檔 `.npz`、說明 `.json` | 重複 2,000 次、學習率 0.3、每 5 張留 1 張考試 | `build_features` → `TrainJob.run` → `save_model` | 梯度下降，動量 0.9 |
+| 存檔<br>[system.py](egodesk/ego/system.py) | JPEG、辨識結果 | JPG、JSON、`results.csv` 一列、資料庫一筆 | 來源：觸控、按鈕、網頁、MQTT | `save_result` → `add_result_json` | — |
+| 網頁<br>[webserver.py](egodesk/ego/webserver.py) | `GET`／`POST` `/api/...` | JSON、照片、CSV | 埠 8080、要登入、請求最大 64 KB（上傳照片除外） | `dispatch_get`、`dispatch_post` | — |
+| MQTT<br>[mqtt_rpc.py](egodesk/ego/mqtt_rpc.py) | `ego-xz7/req` 的 JSON | `ego-xz7/res/<名字>` 的 JSON | 每個名字每秒最多 100 個 | `submit` → `handle` | —（交給網頁的同一套程式） |
+| 信箱驅動<br>[egombox.c](driver/egombox/egombox.c) | 要送的 1～8 個字 | 收到的 8 個字、RISC-V 心跳 | 裝置 `/dev/egombox` | `open` → `poll` → `read`／`write`；`ioctl(MBOX_IOC_STATUS)` | —（等 RISC-V 的中斷） |
+| RISC-V 韌體<br>[main.c](riscv/main.c) | 按鈕、ARM 送來的結果 | 拍照通知、LED、心跳 | 等 ARM 3 秒、心跳 0.5 秒 | 主迴圈，上電自動執行 | 輪詢按鈕和信箱；逾時就兩燈快閃 3 下 |
+
+</details>
+
+<details open>
+<summary>硬體模組 API（Resource 為 ARM 看到的位址與中斷編號）</summary>
+
+| 模組 | Input | Output | Param | Method | 演算法 | Resource |
+|---|---|---|---|---|---|---|
+| 特徵電路<br>[flower_feat.v](rtl/flower_feat.v) | AXI-Stream：16,384 個像素 | 493 個計數、完成中斷 | `FG_CFG`：找藥材的門檻 | 寫 `CTRL` 的 START → 送像素 → 等 DONE → 讀結果 | 顏色直方圖、LBP 紋路、梯度方向、行列投影 | `0x43C0_0000`<br>中斷 62 |
+| AXI DMA<br>（Xilinx IP） | 記憶體位址、長度 | AXI-Stream、完成中斷 | 長度 65,536 bytes | 寫 `SA` → 寫 `LENGTH` → 等中斷 | —（從 DDR 搬資料） | `0x4040_0000`<br>中斷 63 |
+| 信箱<br>[mailbox.v](rtl/mailbox.v) | 8 個字、門鈴 | 對方收到 8 個字、中斷 | `IRQ_EN`：允許中斷 | 寫 `TX_MSG` → 寫 `DOORBELL` → 對方讀 `RX_MSG` → 清 `RX_STATUS` | — | `0x4200_0000`<br>（RISC-V 端 `0x4201_0000`）<br>中斷 64 |
+| 按鈕和 LED<br>[led_irq_ctrl.v](rtl/led_irq_ctrl.v) | 按鈕 | 2 顆 LED、按下的中斷 | `DEBOUNCE_CYCLES`：20 ms | 讀 `PENDING` → 寫 1 清除；寫 `LED` | 訊號穩定 20 ms 才算按一次 | `0x4000_0000`<br>中斷 61 |
+| RISC-V<br>[rv_subsys.v](rtl/rv_subsys.v) | 8 KB 記憶體裡的韌體 | AXI4-Lite master：讀寫信箱、按鈕和 LED | — | 重置結束後自動執行 | PicoRV32 處理器 | 沒有給 ARM 的位址 |
+
+</details>
 
 完整內容：
 
