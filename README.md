@@ -89,6 +89,10 @@
 
 ![分塊：顏色鮮豔或明顯比白紙暗的點是藥材，相連的點歸成同一塊，這張照片找到 4 塊](docs/images/step3_pieces.png)
 
+第 3 步的 `bbox.py` 除了分塊，也處理畫面裡有手、藥材顏色太淺等特殊情況，最後把框畫到螢幕上。下圖說明整個檔案的主要部分：
+
+![bbox.py 示意圖：分塊的流程、四種特殊情況的處理、把框畫到螢幕上，每個部分對應一行關鍵程式](docs/images/bbox_py.png)
+
 **4. 送進硬體**：[flower_feat.c 第 188～226 行](driver/flower_feat/flower_feat.c#L188-L226)
 
 ![送進硬體：把照片放進記憶體，叫 DMA 搬進 FPGA，睡著等中斷，再拿回結果](docs/images/step4_driver.png)
