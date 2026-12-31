@@ -97,6 +97,10 @@
 
 ![送進硬體：把照片放進記憶體，叫 DMA 搬進 FPGA，睡著等中斷，再拿回結果](docs/images/step4_driver.png)
 
+第 4 步的 `flower_feat.c` 是 Linux 驅動程式〔讓軟體能使用硬體的程式〕，除了搬照片，也負責登記中斷、讀回結果和防止卡住。下圖說明整個檔案的主要部分：
+
+![flower_feat.c 示意圖：裝上驅動、算照片、拿結果和保護，每個部分對應一行關鍵程式](docs/images/flower_feat_c.png)
+
 **5. 算特徵**：[flower_feat.v 第 612 行](rtl/flower_feat.v#L612)
 
 ![算特徵：看到一個像素，就在它的顏色那一格加 1](docs/images/step5_feature.png)
