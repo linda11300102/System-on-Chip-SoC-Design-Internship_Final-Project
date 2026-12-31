@@ -72,6 +72,7 @@
 | 校正與縮小<br>[model.py](egodesk/ego/model.py) | 照片 320×240 RGB | 校正後的照片、128×128 縮圖 | 紙色目標 200、取中央 85% | `light_fix` → `prepare` | 較亮的 60% 像素當作白紙，紅、綠、藍各乘一個倍數 |
 | 分塊<br>[bbox.py](egodesk/ego/bbox.py) | 128×128 縮圖 | 每塊的框、細長度、填滿率 | 鮮豔度 40、亮度 160、最小 12 格 | `model.analyze` → `shape_info` | 鮮豔或比紙暗的點是藥材，相連的算同一塊 |
 | 裁切<br>[model.py](egodesk/ego/model.py) | 校正後的照片、一塊藥材的框 | 那一塊的 128×128 圖 | 最多 8 塊 | `piece_crop` | 裁成正方形，旁邊的藥材塗成紙色 |
+| 硬體存取<br>[fpga.py](egodesk/ego/fpga.py) | 128×128 圖 | 一塊藥材：236 個特徵計數；整張照片：再加上每行、每列的藥材點數 | 裝置 `/dev/flower_feat`、找藥材的門檻 | `open` → `ensure_fg` → `analyze`／`counts` | —（把紅、綠、藍合成一個數字，寫入再讀回） |
 | 驅動程式<br>[flower_feat.c](driver/flower_feat/flower_feat.c) | 16,384 個像素（64 KiB） | 496 個數字：493 個計數、模式、2 個時間 | 模式 DMA／CPU、逾時 500 ms | `open` → `write` → `read`；`ioctl`：`FF_IOC_GET_INFO`、`FF_IOC_SET_MODE`、`FF_IOC_SET_FG` | —（寫暫存器、START、睡眠等中斷） |
 | 特徵整理<br>[model.py](egodesk/ego/model.py) | 236 個計數、2 個形狀 | 238 個特徵 | — | `counts` → `normalize` → `part_vec` | 計數除以總數，換成比例 |
 | 分類<br>[model.py](egodesk/ego/model.py) | 每塊 238 個特徵 | 每塊的名稱、信心、框 | 模型檔的 `W`、`b`、`mu`、`sd` | `Recognizer.reload` → `predict` | 多類邏輯斯迴歸，用 softmax 換成百分比 |
@@ -114,7 +115,7 @@
 | 1. 取像 | [hw.py](egodesk/ego/hw.py) | 從 USB 攝影機取最新一張照片 |
 | 2. 校正 | [model.py](egodesk/ego/model.py) 的 `light_fix`、`prepare` | 用白紙顏色校正光線，縮成 128×128 |
 | 3. 分塊 | [bbox.py](egodesk/ego/bbox.py) 的 `shape_info` | 比白紙鮮豔或明顯暗的點算藥材，相鄰的歸成一塊 |
-| 4. 送進硬體 | [flower_feat.c](driver/flower_feat/flower_feat.c) 的 `ff_write` | 把影像交給 DMA，睡著等中斷，再讀回結果 |
+| 4. 送進硬體 | [fpga.py](egodesk/ego/fpga.py) 的 `analyze`、`counts` → [flower_feat.c](driver/flower_feat/flower_feat.c) 的 `ff_write` | Python 寫入影像；驅動程式把影像交給 DMA，睡著等中斷，再讀回結果 |
 | 5. 算特徵 | [flower_feat.v](rtl/flower_feat.v) | 逐像素累加顏色、紋路、方向的計數器 |
 | 6. 分類 | [model.py](egodesk/ego/model.py) 的 `Recognizer.predict` | 238 個特徵乘上權重，算出 7 類的分數 |
 | 7. 輸出 | [photo.py](egodesk/apps/photo.py) 的 `recognize` | 存檔、更新螢幕和網頁、送到 MQTT；用按鈕拍照時，辨識完 LED0 熄滅 |
@@ -147,11 +148,15 @@
 
 ![bbox.py 示意圖：分塊的流程、四種特殊情況的處理、把框畫到螢幕上，每個部分對應一行關鍵程式](docs/images/bbox_py.png)
 
-**4. 送進硬體**：[flower_feat.c 第 188～226 行](driver/flower_feat/flower_feat.c#L188-L226)
+**4. 送進硬體**：[fpga.py 第 85～99 行](egodesk/ego/fpga.py#L85-L99)、[flower_feat.c 第 188～226 行](driver/flower_feat/flower_feat.c#L188-L226)
 
 ![送進硬體：把照片放進記憶體，叫 DMA 搬進 FPGA，睡著等中斷，再拿回結果](docs/images/step4_driver.png)
 
-第 4 步的 `flower_feat.c` 是 Linux 驅動程式〔讓軟體能使用硬體的程式〕，除了搬照片，也負責登記中斷、讀回結果和防止卡住。下圖說明整個檔案的主要部分：
+第 4 步先由 `fpga.py` 把照片寫進裝置檔案，它是 Python 通往硬體的橋。下圖說明整個檔案的主要部分：
+
+![fpga.py 示意圖：在程式中的位置、準備、算照片，以及沒有硬體時的處理，每個部分對應一行關鍵程式](docs/images/fpga_py.png)
+
+接著由 `flower_feat.c` 接手。它是 Linux 驅動程式〔讓軟體能使用硬體的程式〕，除了搬照片，也負責登記中斷、讀回結果和防止卡住。下圖說明整個檔案的主要部分：
 
 ![flower_feat.c 示意圖：裝上驅動、算照片、拿結果和保護，每個部分對應一行關鍵程式](docs/images/flower_feat_c.png)
 
