@@ -105,6 +105,10 @@
 
 ![算特徵：看到一個像素，就在它的顏色那一格加 1](docs/images/step5_feature.png)
 
+第 5 步的 `flower_feat.v` 是為這個專案設計的 FPGA 電路，除了數顏色，也數紋路、方向和藥材的位置。下圖說明整個檔案的主要部分：
+
+![flower_feat.v 示意圖：歸零、逐一數像素、完成後發出中斷，以及三個設計重點，每個部分對應一行關鍵程式](docs/images/flower_feat_v.png)
+
 **6. 分類**：[model.py 第 914～917 行](egodesk/ego/model.py#L914-L917)
 
 ![分類：特徵乘上權重，換算成 7 類的百分比，最高的丹參就是答案](docs/images/step6_classify.png)
