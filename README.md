@@ -4,7 +4,7 @@
 
 整個系統都在一塊開發板（EGO-XZ7）上執行。最慢的一步，是把照片的每個像素都算一次顏色和紋路，所以把這一步做成 FPGA 電路來加速。
 
-[成果](#成果) ・ [運作方式](#運作方式) ・ [程式說明](#程式說明) ・ [FSM、AoV、API](#fsmaovapi) ・ [技術組成](#技術組成) ・ [快速開始](#快速開始) ・ [文件導覽](#文件導覽) ・ [白板要求對照](#白板要求對照)
+[成果](#成果) ・ [運作方式](#運作方式) ・ [FSM、AoV、API](#fsmaovapi) ・ [程式說明](#程式說明) ・ [技術組成](#技術組成) ・ [快速開始](#快速開始) ・ [文件導覽](#文件導覽) ・ [白板要求對照](#白板要求對照)
 
 | 板子觸控螢幕：一張照片認出 6 種藥材 | 筆電遠端：邊放邊辨識（2.5 倍速） |
 |:---:|:---:|
@@ -50,6 +50,28 @@
 ![Breakdown：10 個方塊與它們之間傳遞的資料](docs/images/breakdown_plain.png)
 
 每個方塊的輸入、輸出，以及為什麼放在 FPGA 或 ARM，見 [docs/ANALYSIS.md](docs/ANALYSIS.md)。想先看白話圖解，見 [docs/圖解說明.md](docs/圖解說明.md)。
+
+## FSM、AoV、API
+
+**FSM**〔有限狀態機〕：特徵電路 `flower_feat.v` 每收到一個像素，就依序走過這些狀態。
+
+![FSM 示意圖：IDLE、A、B、H、W、L、G、G2、N 九個狀態與切換條件，每個狀態對應一行程式](docs/images/fsm.png)
+
+**AoV**〔工作順序圖〕：一張照片從拍照到輸出要做的工作，箭頭表示哪一件要先做完。
+
+![AoV 示意圖：13 件工作的先後關係，每塊藥材的裁切與特徵計算互相不用等，但共用一顆 FPGA](docs/images/aov.png)
+
+**API（Resource）**：程式怎麼呼叫板子，以及每個 API 用到什麼資源。
+
+![API 示意圖：驅動 API、網頁 API 與它們用到的資源，以及各電路的位址和中斷編號](docs/images/api_resource.png)
+
+完整內容：
+
+| 想看 | 位置 |
+|---|---|
+| 狀態機與流程的設計說明 | [docs/DESIGN.md](docs/DESIGN.md) 第 3～5 節 |
+| 驅動 API、暫存器、位址、中斷 | [docs/SPEC.md](docs/SPEC.md) 第 3 節 |
+| 網頁和 MQTT 的 API 清單與格式 | [README_MQTT遠端操作.md](egodesk/pc/README_MQTT遠端操作.md) 第二、三章 |
 
 ## 程式說明
 
@@ -154,28 +176,6 @@
 - **網頁和 MQTT 共用一套處理程式**：功能和安全檢查只寫一次。
 
 關鍵程式片段、訓練方式、資料存放位置，以及「想改功能時改哪裡」，見 [docs/CODE.md](docs/CODE.md)。
-
-## FSM、AoV、API
-
-**FSM**〔有限狀態機〕：特徵電路 `flower_feat.v` 每收到一個像素，就依序走過這些狀態。
-
-![FSM 示意圖：IDLE、A、B、H、W、L、G、G2、N 九個狀態與切換條件，每個狀態對應一行程式](docs/images/fsm.png)
-
-**AoV**〔工作順序圖〕：一張照片從拍照到輸出要做的工作，箭頭表示哪一件要先做完。
-
-![AoV 示意圖：13 件工作的先後關係，每塊藥材的裁切與特徵計算互相不用等，但共用一顆 FPGA](docs/images/aov.png)
-
-**API（Resource）**：程式怎麼呼叫板子，以及每個 API 用到什麼資源。
-
-![API 示意圖：驅動 API、網頁 API 與它們用到的資源，以及各電路的位址和中斷編號](docs/images/api_resource.png)
-
-完整內容：
-
-| 想看 | 位置 |
-|---|---|
-| 狀態機與流程的設計說明 | [docs/DESIGN.md](docs/DESIGN.md) 第 3～5 節 |
-| 驅動 API、暫存器、位址、中斷 | [docs/SPEC.md](docs/SPEC.md) 第 3 節 |
-| 網頁和 MQTT 的 API 清單與格式 | [README_MQTT遠端操作.md](egodesk/pc/README_MQTT遠端操作.md) 第二、三章 |
 
 ## 技術組成
 
