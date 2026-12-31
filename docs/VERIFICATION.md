@@ -7,11 +7,13 @@
 | 項目 | 期待 | 量測 | 結果 |
 |---|---|---|---|
 | `led_irq_ctrl` 暫存器、去彈跳、中斷、COUNT 清除 | 12 項檢查都對 | ALL PASS | ✅ |
-| `flower_feat` 236 特徵 | 和 Python 參考模型逐位元相同（6 張測試影像） | 26／26 checks ALL PASS，TB_ERRORS 0 | ✅ |
+| `flower_feat` 236 特徵 | 和板子驗證過的前一版電路逐位元相同（6 張測試影像） | 26／26 checks ALL PASS，TB_ERRORS 0 | ✅ |
+| `flower_feat` 236 特徵（`tb/check_python.py`） | 和 Python 參考模型逐位元相同（6 張測試影像） | 6 張都是 0 個不同（2026-12-31） | ✅ |
 | `flower_feat` AXI-Stream 不間斷輸入 | 每個像素 5～9 時脈 | 114,093 時脈／16,384 像素（6.9 時脈／像素） | ✅ |
 | 列／行投影、FG_COUNT | 和參考模型相同 | 相同 | ✅ |
 | RISC-V＋mailbox＋led_irq_ctrl | 韌體按門鈴、讀到 ID、LED 動作正確 | TB_ERRORS 0 | ✅ |
 | 記憶體存取次數 | DDR 每像素讀 1 次 | 16,384 拍、AXI4-Lite 讀 494、寫 2（6 張都一樣） | ✅ |
+| 突變測試（`tb/mutation_test.py`） | 故意植入 12 種錯誤，testbench 都要抓到 | 12／12 抓到；沒修改的電路全過（2026-12-31） | ✅ |
 
 ## 2. 實作（Vivado 2026.1）
 
@@ -28,7 +30,7 @@
 |---|---|---|---|
 | 開機 | 自己 build 的 U-Boot → kernel → Ubuntu 登入 | U-Boot 2026.01、kernel 6.18.0-ego、Ubuntu 26.04 | ✅ |
 | 乙太網路 | 設 IP 後 ping 得到筆電 | 192.168.10.2/24，0% loss | ✅ |
-| `fftest` 特徵 | 和 numpy 版逐位元相同 | 236 特徵＋投影位元一致 | ✅ |
+| `fftest` 特徵 | CPU 和 DMA 兩種送法逐位元相同 | 236 特徵＋投影，0 個不同 | ✅ |
 | `fftest` DMA 傳輸時間 | 模擬 114,098 時脈 = 2.28 ms | 2,309 µs | ✅（差 1.3%） |
 | 加速 | 比 numpy（64.1 ms）快 | CPU 寫入 4.571 ms（14×）、DMA 2.593 ms（24.7×） | ✅ |
 | `ledirqtest` | 按 N 次，ISR 計數＝硬體 COUNT | press N (hw count N) | ✅ |

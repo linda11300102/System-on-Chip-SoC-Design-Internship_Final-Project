@@ -4,7 +4,7 @@
 
 整個系統都在一塊開發板（EGO-XZ7）上執行。最慢的一步，是把照片的每個像素都算一次顏色和紋路，所以把這一步做成 FPGA 電路來加速。
 
-[成果](#成果) ・ [運作方式](#運作方式) ・ [FSM、AoV、API](#fsmaovapi) ・ [程式說明](#程式說明) ・ [技術組成](#技術組成) ・ [快速開始](#快速開始) ・ [文件導覽](#文件導覽) ・ [白板要求對照](#白板要求對照)
+[成果](#成果) ・ [運作方式](#運作方式) ・ [FSM、AoV、API](#fsmaovapi) ・ [程式說明](#程式說明) ・ [驗證](#驗證verification) ・ [技術組成](#技術組成) ・ [快速開始](#快速開始) ・ [文件導覽](#文件導覽) ・ [白板要求對照](#白板要求對照)
 
 | 板子觸控螢幕：一張照片認出 6 種藥材 | 筆電遠端：邊放邊辨識（2.5 倍速） |
 |:---:|:---:|
@@ -177,6 +177,52 @@
 
 關鍵程式片段、訓練方式、資料存放位置，以及「想改功能時改哪裡」，見 [docs/CODE.md](docs/CODE.md)。
 
+## 驗證（Verification）
+
+每一項都先訂好規格，再用模擬、自動測試或板子量測。
+
+| 名詞 | 說明 |
+|---|---|
+| Python 版 | 用 Python 寫的同一套算法，當作標準答案 |
+| 空拍 | 這一拍沒有送資料，用來測試電路會不會正確等待 |
+| 交叉驗證 | 每張照片都由沒看過它的模型來判斷 |
+
+### 規格對照
+
+| 規格 | 驗證方法 | 量測值 | 結果 |
+|---|---|---|---|
+| 特徵算得正確 | 模擬 6 張影像，和 Python 版比對 | 每張 236 個特徵，0 個不同 | PASS |
+| 計算速度 | 板子 `fftest`，用 DMA 送照片 | 2.593 ms（ARM 上的 Python 版 64.1 ms） | PASS |
+| 時脈 50 MHz | Vivado 佈局繞線後的時序 | WNS +3.640 ns、WHS +0.027 ns | PASS |
+| 晶片放得下 | Vivado 資源報告 | LUT 66.8%、BRAM 3 個、DSP 0 個 | PASS |
+| 驅動程式 | 板子 `fftest`，比對 CPU 和 DMA 兩種送法 | 493 個數字，0 個不同 | PASS |
+| 按鈕中斷 | 板子 `ledirqtest`，按 N 次 | 收到 N 次中斷 | PASS |
+| ARM 和 RISC-V 溝通 | 板子按 BTNC；另外讓 ARM 不回應 | RISC-V 通知 ARM 拍照；ARM 3 秒沒回應，兩燈快閃 | PASS |
+| 辨識準確 | 板子上做 5 折交叉驗證，1,597 張照片 | 每一類信心達 95% 的照片佔 96.0～100% | PASS |
+| 沒看過的拍攝 | 整次拍攝都沒拿來訓練的 725 張，在電腦上模擬 | 判對 99.7% | PASS |
+| 一張最多 8 塊 | 板子，6 種藥材混放 8 塊 | 8 塊全對 | PASS |
+| 網頁和 MQTT 安全 | 自動攻擊測試 | 網頁 107 項、MQTT 132 項全部擋下 | PASS |
+| 功耗 | Vivado 估算 | 約 1.8 W | 沒有實際量測 |
+| 手拿著藥材 | 手掌上的新照片 | 信心達 95% 的只有 55～84% | 未達標，只支援放在白紙上 |
+
+### 電路模擬
+
+`sh tb/run_tests.sh` 依序執行下列測試，自動比對並列出 PASS／FAIL：
+
+| 測試（`tb/`） | 對象 | 測試內容 | 檢查數 | 結果 |
+|---|---|---|---|---|
+| `tb_led_irq_ctrl.v` | 按鈕和 LED 電路 | 暫存器讀寫、按鈕抖動、中斷的遮罩和清除、次數歸零 | 12 | PASS |
+| `tb_flower_feat.v` | 特徵電路 | 6 張影像、隨機插入 30% 空拍、兩個入口結果相同、改門檻、算到一半重新開始 | 26 | PASS |
+| `tb_memcount.v` | 特徵電路 | 計算每張影像讀寫記憶體的次數 | 6 張影像 | 每個像素只從 DDR 讀 1 次 |
+| `tb_rv_system.v` | RISC-V、信箱、按鈕和 LED 電路 | 按鈕通知、收到結果熄燈、ARM 沒回應、交出和取回 LED | 28 | PASS |
+
+另外兩支可以單獨執行：
+
+- `python3 tb/check_python.py`：電路模擬的特徵和 Python 版逐一比對，6 張影像全部相同。
+- `python3 tb/mutation_test.py`：**突變測試**〔故意把電路改錯，看測試抓不抓得到〕。植入 12 種錯誤，全部抓到，表示測試有效。
+
+軟體的自動測試有 151 項，全部通過。完整的期待值、量測值和截圖，見 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+
 ## 技術組成
 
 | 層 | 內容 | 程式位置 |
@@ -238,7 +284,7 @@
 | ⑤ Specifications | [docs/SPEC.md](docs/SPEC.md) | |
 | ⑤ Analysis（Breakdown） | [docs/ANALYSIS.md](docs/ANALYSIS.md) | |
 | ⑤ Design | [docs/DESIGN.md](docs/DESIGN.md) | [FSM、AoV、API](#fsmaovapi) |
-| ⑤ Verification | [docs/VERIFICATION.md](docs/VERIFICATION.md) | [驗收 SQL](成果/07a_驗收SQL.png)、[模型](成果/07b_模型.png) |
+| ⑤ Verification | [驗證](#驗證verification)、[docs/VERIFICATION.md](docs/VERIFICATION.md) | [驗收 SQL](成果/07a_驗收SQL.png)、[模型](成果/07b_模型.png) |
 | ⑤ Code | [rtl/](rtl/)、[driver/](driver/)、[riscv/](riscv/)、[vivado/](vivado/)、[egodesk/](egodesk/) | [程式導覽](docs/CODE.md) |
 
 ## 限制

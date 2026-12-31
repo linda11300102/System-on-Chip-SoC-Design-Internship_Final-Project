@@ -10,7 +10,7 @@ PL 時脈 FCLK0 = 50 MHz（週期 20 ns）。數字來自 2026-11-27 用 `vivado
 | PL，CPU 逐筆寫入 AXI4-Lite | 4.571 ms（傳輸 4,285 µs） | 14× |
 | PL，AXI DMA 從 DDR 經 HP0 送 AXI-Stream | **2.593 ms**（傳輸 2,309 µs） | **24.7×** |
 
-PL 的結果和 numpy 版逐位元相同（`fftest` 與 `tb/check_flower_feat.py`）。
+電路模擬的結果和 numpy 版逐位元相同（`tb/check_python.py`）；板子上 CPU 和 DMA 兩種送法的結果也逐位元相同（`fftest`）。
 
 ## 面積
 
