@@ -1,4 +1,4 @@
-# EGO-XZ7：用 MQTT 遠端操作板子（EgoDesk v3.5）
+# EGO-XZ7：用 MQTT 遠端操作板子（EgoDesk v3.7.30）
 
 板子上能做的事（觸控螢幕和板子網頁 `http://192.168.10.2:8080` 能做的），現在全部也能透過 MQTT 做，有兩種方式：
 
@@ -11,7 +11,7 @@
 
 ## 一、筆電 dashboard
 
-1. 筆電的 Mosquitto 服務要在跑（設定見 `C:\ego_pl\v3\pc\README_電腦端MQTT.md`，port 1883 給板子、9001 給網頁）。
+1. 筆電的 Mosquitto 服務要在跑（設定見 [README_電腦端MQTT.md](broker/README_電腦端MQTT.md)，port 1883 給板子、9001 給網頁）。
 2. 用 Chrome 或 Edge 開 `egodesk\pc\dashboard.html`（直接點兩下）。
    - 這個網頁用的是同一個資料夾裡的 `web\app.js`，所以 **pc 資料夾要和 web 資料夾放在同一個 egodesk 資料夾裡**。
 3. 登入畫面：
@@ -97,6 +97,10 @@
 | `/api/system`、`/api/storage`、`/api/status/history?hours=24` | 系統、儲存空間、歷史曲線 |
 | `/api/sql?q=SELECT%20...` | 唯讀 SQL（只能 SELECT／WITH，3 秒、2000 列） |
 | `/api/schema` | 資料表、檢視和範例查詢 |
+| `/api/results.csv`、`/api/sql.csv?q=SELECT%20...` | 把辨識紀錄、SQL 結果匯出成 CSV |
+| `/api/photobox?path=results/...` | 一張照片裡找到的藥材框（只限辨識結果和訓練照片的 JPEG） |
+| `/api/labels` | 辨識紀錄裡出現過的類別 |
+| `/api/config`、`/api/rev` | 版本、類別清單；資料有沒有變動（網頁自己用） |
 | `/files/<路徑>`、`/files/<路徑>?thumb=160` | 照片原圖或縮圖（base64，最大 4 MB） |
 
 ### 觸控螢幕上的操作（POST）
@@ -111,6 +115,7 @@
 | `/api/train` | `{"action": "stop"}` | 停止（已訓練的部分會存成一代） |
 | `/api/act` | `{"kind": "model", "op": "use", "keys": ["model_20261123_101446"]}` | 辨識改用這個模型（`keys: [""]` 改回示範規則） |
 | `/api/diagnose` | `{}` | 重新診斷（找出可疑照片） |
+| `/api/result_to_training` | `{"id": 12, "label": "紅參"}` | 把一筆辨識結果的照片加入訓練照片 |
 
 - `sources` 可選 `web`（SD 匯入）、`photo`（拍照）、`video`（影片截圖）。
 - `classes` 至少 2 類。
@@ -140,7 +145,7 @@
 
 | kind | 可用的 op |
 |---|---|
-| `photo`（訓練照片，keys＝檔名） | `disable`、`enable`、`relabel`（加 `"to": "黨參"`）、`trash`、`restore`、`purge` |
+| `photo`（訓練照片，keys＝檔名） | `disable`、`enable`、`relabel`（加 `"to": "黨參"`）、`keep`（標對了，保留）、`unkeep`（取消保留）、`trash`、`restore`、`purge` |
 | `result`（辨識結果，keys＝id） | `trash`、`restore`、`purge` |
 | `video`（影片，keys＝名稱） | `trash`、`restore`、`purge` |
 | `model`（模型，keys＝名稱） | `disable`、`enable`、`trash`、`restore`、`purge`、`use` |

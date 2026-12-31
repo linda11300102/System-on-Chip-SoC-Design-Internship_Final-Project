@@ -17,11 +17,15 @@
 
 Linux 部分在 Linux 或 WSL 上執行（測過的環境：Ubuntu 24.04，套件 `gcc-arm-linux-gnueabihf` 13.3.0、`gcc-riscv64-unknown-elf` 13.2.0、`iverilog` 12.0）。**驗證**：在這個環境下，用這個 repo 的設定與腳本重新產生的 BOOT.BIN、system.dtb、boot.scr，以及三個驅動 `.ko` 和三個使用者程式，都和 Release 裡的檔案逐位元組相同；安裝程式的內容也相同；`make -C riscv` 產生的 `rtl/rv_fw_ram.v` 和 repo 裡的相同。Vivado 2026.1 用 `vivado/create_project.tcl` 從空專案建出的 bitstream，和 Release 裡 BOOT.BIN 用的那一個，除了檔頭的建立時間（4 個位元組）以外完全相同。
 
+> 上面的比對是用 Release v3.7.30 當時的程式做的。之後 repo 有兩次修改，版本號沒有變：2026-12-26 改了 RISC-V 韌體（拿掉 LED1 閃爍），所以現在重新產生的 bitstream 和 BOOT.BIN 會和 Release 不同；2026-12-29 刪掉沒用到的程式碼，功能和 Release 相同。
+
 ## 測試
 
 ```
 sh tb/run_tests.sh                                   # 硬體：led_irq_ctrl、flower_feat（逐位元）、RISC-V 系統、記憶體存取次數
 cd egodesk && EGO_FAKE=1 python3 -m pytest -q tests  # 軟體單元測試
+python3 ../tb/check_python.py                        # 電路模擬的特徵和 Python 版逐位元比對
+python3 ../tb/mutation_test.py                       # 突變測試：故意植入 12 種錯誤，看測試抓不抓得到
 EGO_FAKE=1 python3 tests/attack_web.py               # 網頁攻擊測試
 EGO_FAKE=1 python3 tests/attack_mqtt.py              # MQTT 攻擊測試（需要 mosquitto）
 EGO_FAKE=1 python3 tests/sim_web.py 400 1            # 隨機模擬 400 步

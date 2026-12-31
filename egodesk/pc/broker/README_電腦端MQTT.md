@@ -17,11 +17,11 @@
    ```
    netsh advfirewall firewall add rule name="Mosquitto 1883" dir=in action=allow protocol=TCP localport=1883
    ```
-5. 查電腦 IP：`ipconfig`（例如 192.168.1.20），填到板子 EgoDesk 的 config.json：
-   `"mqtt": {"host": "192.168.1.20", "port": 1883, "user": "ego", "password": "你的密碼"}`
-6. 直接雙擊 `dashboard.html` 用瀏覽器打開，填 `ws://localhost:9001`、帳號、密碼，按「連線」。
+5. 查電腦 IP：`ipconfig`（筆電直接接板子時，照 [INSTALL.md](../../../docs/INSTALL.md) 設成 192.168.10.1），填到板子 EgoDesk 的 config.json：
+   `"mqtt": {"host": "192.168.10.1", "port": 1883, "user": "ego", "password": "你的密碼"}`
+6. 直接雙擊上一層資料夾的 `dashboard.html` 用瀏覽器打開，填 `ws://localhost:9001`、帳號、密碼，按「連線」。
 
-網頁會顯示：板子上線／離線、最新照片（已畫框）、前 3 名機率、特徵運算時間、CPU 溫度、記憶體、儲存空間、最近 20 筆紀錄；三個按鈕可以遠端拍照、開始／停止影片辨識。
+登入後的畫面和功能與板子網頁相同：即時、辨識紀錄、資料管理、訓練照片、模型、影片、回收桶、系統。每一頁的說明見 [README_MQTT遠端操作.md](../README_MQTT遠端操作.md)。
 （網頁要直接用檔案打開或從 localhost 開；放在外部網站上，瀏覽器會擋住連到本機的連線。）
 
 ## 讓 broker 開機自動執行（只要做一次，建議）

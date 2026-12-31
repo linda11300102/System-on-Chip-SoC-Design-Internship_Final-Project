@@ -21,7 +21,7 @@ source create_project.tcl
 4. 產生 wrapper、合成、實作、bitstream（約 20～40 分鐘）。
 5. 輸出到 `vivado/ego_xz7/out/`：`design_1_wrapper.bit`、`design_1_wrapper.xsa`、`timing.rpt`、`utilization.rpt`、`power.rpt`，最後印出 WNS／WHS。
 
-**驗證（2026-11-27）**：在新資料夾跑這個腳本，62 項檢查全過，WNS +3.640 ns、WHS +0.027 ns，LUT 35,559、FF 11,165、BRAM 3、DSP 0；產生的 bitstream 和 Release 用的那一個只差檔頭的建立時間。
+**驗證（2026-11-27）**：在新資料夾跑這個腳本，62 項檢查全過，WNS +3.640 ns、WHS +0.027 ns，LUT 35,559、FF 11,165、BRAM 3、DSP 0；產生的 bitstream 和 Release 用的那一個只差檔頭的建立時間。2026-12-26 之後 RISC-V 韌體改過，現在重建的 bitstream 會和 Release 不同（只差韌體的 BRAM 內容）。
 
 改了 RISC-V 韌體（`riscv/main.c`）時，先 `make -C riscv` 重新產生 `rtl/rv_fw_ram.v`，再重跑一次。
 

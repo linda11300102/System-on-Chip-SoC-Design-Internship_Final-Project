@@ -1,6 +1,6 @@
 # 驗證報告：期待 vs 量測
 
-每一項都先寫好「期待」（規格或模擬算出的值），再用 testbench、自動測試或板子量測。量到的項目都符合期待；驅動卸載那一項在錄影時示範，不符合或沒做的寫在最後的「限制」。
+每一項都先寫好「期待」（規格或模擬算出的值），再用 testbench、自動測試或板子量測。量到的項目都符合期待；不符合或沒做的寫在最後的「限制」。
 
 ## 1. 硬體（RTL 模擬，`sh tb/run_tests.sh`）
 
@@ -9,7 +9,7 @@
 | `led_irq_ctrl` 暫存器、去彈跳、中斷、COUNT 清除 | 12 項檢查都對 | ALL PASS | ✅ |
 | `flower_feat` 236 特徵 | 和板子驗證過的前一版電路逐位元相同（6 張測試影像） | 26／26 checks ALL PASS，TB_ERRORS 0 | ✅ |
 | `flower_feat` 236 特徵（`tb/check_python.py`） | 和 Python 參考模型逐位元相同（6 張測試影像） | 6 張都是 0 個不同（2026-12-31） | ✅ |
-| `flower_feat` AXI-Stream 不間斷輸入 | 每個像素 5～9 時脈 | 114,093 時脈／16,384 像素（6.9 時脈／像素） | ✅ |
+| `flower_feat` AXI-Stream 不間斷輸入 | 每個像素 6～10 時脈（含接收像素的 1 個） | 114,093 時脈／16,384 像素（6.9 時脈／像素） | ✅ |
 | 列／行投影、FG_COUNT | 和參考模型相同 | 相同 | ✅ |
 | RISC-V＋mailbox＋led_irq_ctrl | 韌體按門鈴、讀到 ID、LED 動作正確 | TB_ERRORS 0 | ✅ |
 | 記憶體存取次數 | DDR 每像素讀 1 次 | 16,384 拍、AXI4-Lite 讀 494、寫 2（6 張都一樣） | ✅ |
@@ -36,7 +36,7 @@
 | `ledirqtest` | 按 N 次，ISR 計數＝硬體 COUNT | press N (hw count N) | ✅ |
 | `mboxtest status` | RISC-V 心跳持續增加、讀得到 led_irq_ctrl ID | 心跳增加、ID 0x4C454431 | ✅ |
 | 按鈕 → RISC-V → ARM | 按 BTNC，RISC-V 經 mailbox 送 CAPTURE；ARM 3 秒沒回應時兩燈快閃 3 下 | 符合（2026-11-19 上板，暫存器檢查 8／8） | ✅ |
-| 驅動載入卸載 | rmmod 後測試程式失敗、`/dev` 節點消失 | 影片第 2 段用 `demo_driver.sh` 示範 | 錄影時確認 |
+| 驅動載入卸載 | rmmod 後測試程式失敗、`/dev` 節點消失 | `demo_driver.sh ledirq`：`/dev/ledirq` 消失、執行失敗（[截圖](../成果/02c_驅動載入卸載.png)） | ✅ |
 
 ## 4. 軟體（EgoDesk v3.7.30）
 

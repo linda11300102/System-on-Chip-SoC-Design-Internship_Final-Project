@@ -6,7 +6,7 @@ EGO-XZ7（Xilinx Zynq-7020，XC7Z020-CLG484-1）上的中藥材辨識系統：�
 
 | 功能 | 說明 |
 |---|---|
-| 辨識 7 類 | 紅參、黨參、西洋參、丹參、玫瑰花、月季花、其他（空白） |
+| 辨識 7 類 | 紅參、黨參、西洋參、丹參、玫瑰花、月季花、其他（空白紙、不是藥材的東西） |
 | 拍照辨識 | 一張照片找出每一塊藥材（最多 8 塊），每塊給類別、信心與框 |
 | 影片辨識 | 連續辨識約 3.7 張／秒，最近 7 格投票；結果穩定時自動存進辨識紀錄 |
 | 特徵加速 | `flower_feat` 在 PL 算 236 個特徵與找框用的列／行投影，AXI DMA 從 DDR 餵資料 |
@@ -19,7 +19,7 @@ EGO-XZ7（Xilinx Zynq-7020，XC7Z020-CLG484-1）上的中藥材辨識系統：�
 | 項目 | 規格／量測 | 出處 |
 |---|---|---|
 | 每張 128×128 特徵計算 | 2.593 ms（DMA），ARM numpy 64.1 ms，快 24.7 倍 | 板子 `fftest` |
-| 一張照片 8 塊藥材的特徵 | 約 276 ms（每塊一次 PL 運算） | 網頁辨識結果 |
+| 一張照片 8 塊藥材的特徵 | 約 276 ms（PL 運算 9 次：先看整張一次，再每塊一次） | 網頁辨識結果 |
 | 影片辨識 | 約 3.7 張／秒 | 網頁攝影機畫面 |
 | 辨識驗收 | 每類「信心 ≥95% 的照片比例」96.0～100% | 板子重新診斷＋驗收 SQL（2026-12-07） |
 | PL 時脈 | 50 MHz，WNS +3.640 ns | `report_timing_summary` |
@@ -87,7 +87,7 @@ AXI-Stream `s_axis`：一拍一個像素（0x00RRGGBB），16,384 拍一張；�
 | 0x40～0x5C | RW | TX_MSG[0..7] | 我要送的 8 個字 |
 | 0x80～0x9C | R | RX_MSG[0..7] | 對方送來的 8 個字 |
 
-訊息協定：RISC-V → ARM `[0]=1 CAPTURE`；ARM → RISC-V `[0]=1 BUSY`、`2 RESULT（[1]=類別、[2]=信心%）`、`3 LEDS`、`4 RELEASE`、`5 TAKE`。RISC-V 每 0.5 秒把心跳寫在 TX_MSG[7]。
+訊息協定：RISC-V → ARM `[0]=1 CAPTURE`；ARM → RISC-V `[0]=1 BUSY`（協定保留，EgoDesk 目前不送）、`2 RESULT（[1]=類別、[2]=信心%）`、`3 LEDS`、`4 RELEASE`、`5 TAKE`。RISC-V 每 0.5 秒把心跳寫在 TX_MSG[7]。
 
 ### 3.5 led_irq_ctrl 暫存器
 
@@ -106,7 +106,7 @@ AXI-Stream `s_axis`：一拍一個像素（0x00RRGGBB），16,384 拍一張；�
 |---|---|---|
 | `/dev/flower_feat` | `write()` 一張 128×128 影像（16,384 個 u32）；`read()`／`lseek()` 讀 496 字的結果 | 結果：236 特徵、FG_COUNT、ROW_PROJ、COL_PROJ、模式、傳輸 µs、總時間 µs |
 | | ioctl `FF_IOC_GET_INFO`、`FF_IOC_SET_MODE`（0 CPU、1 DMA）、`FF_IOC_SET_FG` | |
-| `/dev/egombox` | `read()` 等 RISC-V 訊息、`write()` 送 8 字、`poll()` | ioctl `MBOX_IOC_STATUS`（心跳、RISC-V 讀到的 ID） |
+| `/dev/egombox` | `read()` 等 RISC-V 訊息、`write()` 送最多 8 字、`poll()` | ioctl `MBOX_IOC_STATUS`（心跳、RISC-V 讀到的 ID） |
 | `/dev/ledirq` | `read()` 等按鈕事件（`press N (hw count N)`）；`write()` 設 LED | ioctl `GET_INFO`、`SET_LED`、`CLEAR`、`SET_MODE`（暫存器模式可 `lseek`） |
 
 ### 3.7 軟體介面
@@ -118,9 +118,10 @@ AXI-Stream `s_axis`：一拍一個像素（0x00RRGGBB），16,384 拍一張；�
 
 | 範圍 | 指令 | 檢查什麼 |
 |---|---|---|
-| RTL | `sh tb/run_tests.sh` | `led_irq_ctrl` 12 項、`flower_feat` 26 項（與 Python golden 位元一致、AXI-Stream、投影）、RISC-V＋mailbox＋LED 系統模擬、每張的記憶體存取次數 |
-| flower_feat golden | `python3 tb/check_flower_feat.py` | 硬體結果和 Python 參考模型逐位元比對 |
-| 板子驅動 | `fftest`、`mboxtest status`、`ledirqtest`（`driver/apps/`） | 特徵位元一致與時間、RISC-V 心跳、按鈕中斷計數 |
+| RTL | `sh tb/run_tests.sh` | `led_irq_ctrl` 12 項、`flower_feat` 26 項（與板子驗證過的前一版電路位元一致、AXI-Stream、投影）、RISC-V＋mailbox＋LED 系統模擬、每張的記憶體存取次數 |
+| flower_feat 對 Python | `python3 tb/check_python.py` | 電路模擬的 236 個特徵和 Python 參考模型逐位元比對，6 張影像 |
+| 突變測試 | `python3 tb/mutation_test.py` | 故意植入 12 種錯誤，testbench 都要抓到 |
+| 板子驅動 | `fftest`、`mboxtest status`、`ledirqtest`（`driver/apps/`） | CPU 與 DMA 結果位元一致、時間、RISC-V 心跳、按鈕中斷計數 |
 | 驅動載入 | `sudo sh demo_driver.sh ledirq\|flower_feat\|egombox` | insmod → lsmod → `ls /dev` → 執行成功 → rmmod → lsmod → 執行失敗 |
 | EgoDesk | `EGO_FAKE=1 python3 -m pytest -q egodesk/tests` | 151 項 |
 | 安全 | `egodesk/tests/attack_web.py`、`attack_mqtt.py` | 網頁 107 項、MQTT 132 項攻擊 |

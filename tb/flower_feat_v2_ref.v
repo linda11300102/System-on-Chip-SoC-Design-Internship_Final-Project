@@ -9,8 +9,8 @@
 //       - uniform LBP histogram (59 bins, 3x3 window)
 //       - gradient orientation histogram (9 x 20 deg, weight |gx|+|gy|)
 // When all 16384 pixels are in, DONE=1 and irq goes high (if enabled).
-// Results are bit-exact with ref/featref.py (checked by tb/ + sim/run.py).
-// Pixel FSM: IDLE A B H [W L G G2] N  (5 or 9 clocks per pixel).
+// Results are bit-exact with egodesk/ego/feat.py (checked by tb/check_python.py).
+// Pixel FSM: IDLE A B H [W L G G2] N  (6 to 10 clocks per pixel, accept included).
 //
 // Register map (byte offset)
 //   0x000 W CTRL    bit0 START (clear + run)  bit1 IRQ_EN
